@@ -1,22 +1,30 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title One-Click GitHub Uploader (Ruby + Emerald + Mail Studio Suite)
-color 0A
-where git >nul 2>nul || ( echo [ERROR] Install Git first! && pause && exit /b )
-set /p REPO_URL="Paste your GitHub Repo URL (https://github.com/asadwatto/Mail-Persnal.git): "
+title One-Click GitHub Uploader (Mail Studio V2 Simple Gmail UI + Secure Admin)
+color 0B
+where git >nul 2>nul
+if errorlevel 1 goto :NO_GIT
+
+set "REPO_URL="
+set /p REPO_URL="Paste GitHub Repo URL (e.g. https://github.com/asadwatto/Mail-Persnal.git): "
 if "%REPO_URL%"=="" exit /b
+
 if not exist ".git" git init
 git config user.name "Asad Watto"
 git config user.email "asadwatto6023@gmail.com"
 git remote remove origin >nul 2>nul
 git remote add origin "%REPO_URL%"
-git fetch origin main >nul 2>nul
-if %errorlevel%==0 git reset --soft origin/main >nul 2>nul
 git branch -M main
 git add -A
-git commit -m "Ruby Mail Original + Emerald Mail + Mail Studio Complete Release"
-git push -u origin main
-if errorlevel 1 git push -u origin main --force-with-lease
-echo [SUCCESS] Uploaded! Check GitHub Actions & Releases in 4-5 minutes!
+git commit -m "Mail Studio V2: Simple Gmail UI + Fixed Live Admin Block/Expire/1-Week Limit + New Package Names"
+git push -u origin main --force
+echo.
+echo [SUCCESS] Uploaded V2! Open GitHub Actions / Releases in 4-5 minutes to download all 6 APKs & 6 EXEs!
 pause
+exit /b 0
+
+:NO_GIT
+echo [ERROR] Please install Git for Windows first, or upload SOURCE_BUNDLE.zip + WORKFLOW_CODE_FOR_GITHUB.yml on GitHub Web!
+pause
+exit /b 1
