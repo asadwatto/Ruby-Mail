@@ -1,4 +1,4 @@
-name: Build Ruby Mail Original + Emerald Mail + Mail Studio Suite (6 EXEs + 6 APKs)
+name: Build Ruby Mail Original + Emerald Mail + Mail Studio Suite
 
 on:
   push:
@@ -26,19 +26,22 @@ jobs:
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(out_exes, exist_ok=True)
 
-          for z in sorted(glob.glob("**/*.zip", recursive=True)):
-              if z.startswith("_w"): continue
-              try:
-                  with zipfile.ZipFile(z) as zf:
-                      if any("pc_personal_emerald_mail" in n for n in zf.namelist()):
-                          print(f"[EXTRACT] Extracting {z} ...")
-                          zf.extractall(work_root)
-                          break
-              except Exception:
-                  pass
+          if os.path.exists("SOURCE_BUNDLE.zip"):
+              with zipfile.ZipFile("SOURCE_BUNDLE.zip") as zf:
+                  zf.extractall(work_root)
+          else:
+              for z in sorted(glob.glob("**/*.zip", recursive=True)):
+                  if z.startswith("_w"): continue
+                  try:
+                      with zipfile.ZipFile(z) as zf:
+                          if any("pc_personal_emerald_mail" in n for n in zf.namelist()):
+                              zf.extractall(work_root)
+                              break
+                  except Exception:
+                      pass
 
           def find_pc_dir(folder_name):
-              for r, dirs, _ in os.walk("."):
+              for r, dirs, _ in os.walk(work_root):
                   if folder_name in dirs:
                       cand = os.path.abspath(os.path.join(r, folder_name))
                       if os.path.exists(os.path.join(cand, "enterprise_core.py")):
@@ -56,8 +59,7 @@ jobs:
           built = 0
           for folder, entry_py, ui_html, exe_name in targets:
               fdir = find_pc_dir(folder)
-              if not fdir:
-                  continue
+              if not fdir: continue
               cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name, "--add-data", f"{ui_html};."]
               if os.path.exists(os.path.join(fdir, "app_icon.ico")):
                   cmd += ["--icon", "app_icon.ico"]
@@ -68,7 +70,6 @@ jobs:
 
           if built == 0:
               raise RuntimeError("SOURCE_BUNDLE.zip mein folders nahi mile!")
-          print("Built EXEs:", os.listdir(out_exes))
       - uses: actions/upload-artifact@v4
         with:
           name: Mail-Studio-Windows-EXEs
@@ -86,86 +87,67 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build All 6 Mail Studio Android APKs
+      - name: Accept Android SDK Licenses
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
           if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
             yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
-          python3 - << 'EOF'
+      - name: Build All 6 Mail Studio Android APKs
+        shell: python
+        run: |
           import os, glob, shutil, zipfile, subprocess
+
+          sdk = os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or "/usr/local/lib/android/sdk"
+          os.environ["ANDROID_HOME"] = sdk
+          os.environ["ANDROID_SDK_ROOT"] = sdk
 
           work_root = os.path.abspath("_u")
           out_apks = os.path.abspath("out_apks")
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(out_apks, exist_ok=True)
 
-          for z in sorted(glob.glob("**/*.zip", recursive=True)):
-              if z.startswith("_u"): continue
-              try:
-                  with zipfile.ZipFile(z) as zf:
-                      if any("android_personal_emerald_mail" in n for n in zf.namelist()):
-                          print(f"[EXTRACT] Extracting {z} ...")
-                          zf.extractall(work_root)
-                          break
-              except Exception:
-                  pass
+          if os.path.exists("SOURCE_BUNDLE.zip"):
+              with zipfile.ZipFile("SOURCE_BUNDLE.zip") as zf:
+                  zf.extractall(work_root)
+          else:
+              for z in sorted(glob.glob("**/*.zip", recursive=True)):
+                  if z.startswith("_u"): continue
+                  try:
+                      with zipfile.ZipFile(z) as zf:
+                          if any("android_personal_emerald_mail" in n for n in zf.namelist()):
+                              zf.extractall(work_root)
+                              break
+                  except Exception:
+                      pass
 
-          PATCH_METHOD = """
-    public static JSONObject updateCredentials(Context ctx, String oldEmail, String newEmail, String newPass, String appName) {
-        JSONObject res = new JSONObject();
-        try {
-            if (newPass != null && !newPass.trim().isEmpty()) setSavedPassword(ctx, newPass.trim());
-            String np = getSavedPassword(ctx);
-            JSONArray cur = loadHistory(ctx);
-            String ne = (newEmail != null && !newEmail.trim().isEmpty()) ? newEmail.trim().toLowerCase(Locale.US) : oldEmail.trim().toLowerCase(Locale.US);
-            boolean found = false;
-            for (int i = 0; i < cur.length(); i++) {
-                JSONObject o = cur.optJSONObject(i);
-                if (o != null && oldEmail.trim().equalsIgnoreCase(o.optString("email"))) {
-                    o.put("email", ne);
-                    o.put("password", np);
-                    found = true;
-                    break;
-                }
-            }
-            if (!found && ne.contains("@")) {
-                JSONObject entry = new JSONObject();
-                entry.put("email", ne);
-                entry.put("password", np);
-                entry.put("provider", inferProvider(ne));
-                entry.put("otp", "");
-                entry.put("verified", false);
-                entry.put("created_at", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
-                JSONArray next = new JSONArray();
-                next.put(entry);
-                for (int i = 0; i < cur.length(); i++) next.put(cur.get(i));
-                cur = next;
-            }
-            saveHistory(ctx, cur);
-            res.put("ok", true);
-            res.put("history", cur);
-        } catch (Exception ignored) {}
-        return res;
-    }
-"""
-          for jf in glob.glob("**/*.java", recursive=True):
+          patch_m = (
+              "\n    public static JSONObject updateCredentials(Context ctx, String oldEmail, String newEmail, String newPass, String appName) {\n"
+              "        JSONObject res = new JSONObject();\n"
+              "        try {\n"
+              "            if (newPass != null && !newPass.trim().isEmpty()) setSavedPassword(ctx, newPass.trim());\n"
+              "            String np = getSavedPassword(ctx);\n"
+              "            JSONArray cur = loadHistory(ctx);\n"
+              "            String ne = (newEmail != null && !newEmail.trim().isEmpty()) ? newEmail.trim().toLowerCase(Locale.US) : oldEmail.trim().toLowerCase(Locale.US);\n"
+              "            for (int i = 0; i < cur.length(); i++) {\n"
+              "                JSONObject o = cur.optJSONObject(i);\n"
+              "                if (o != null && oldEmail.trim().equalsIgnoreCase(o.optString(\"email\"))) { o.put(\"email\", ne); o.put(\"password\", np); break; }\n"
+              "            }\n"
+              "            saveHistory(ctx, cur); res.put(\"ok\", true); res.put(\"history\", cur);\n"
+              "        } catch (Exception ignored) {}\n"
+              "        return res;\n"
+              "    }\n"
+          )
+
+          for jf in glob.glob(work_root + "/**/*.java", recursive=True):
               txt = open(jf, "r", encoding="utf-8", errors="ignore").read()
-              changed = False
-              if r'tok.split("\|", 2)' in txt:
-                  txt = txt.replace(r'tok.split("\|", 2)', 'tok.split("[|]", 2)')
-                  changed = True
               if jf.endswith("EnterpriseCloud.java") and "updateCredentials(" not in txt:
-                  rbrace = txt.rfind("}")
-                  if rbrace > 0:
-                      txt = txt[:rbrace] + PATCH_METHOD + "\n}\n"
-                      changed = True
-              if changed:
-                  open(jf, "w", encoding="utf-8").write(txt)
+                  rb = txt.rfind("}")
+                  if rb > 0:
+                      open(jf, "w", encoding="utf-8").write(txt[:rb] + patch_m + "\n}\n")
 
           def find_dir(folder_name):
-              for r, dirs, _ in os.walk("."):
+              for r, dirs, _ in os.walk(work_root):
                   if folder_name in dirs:
                       cand = os.path.abspath(os.path.join(r, folder_name))
                       if os.path.exists(os.path.join(cand, "app", "build.gradle")):
@@ -183,9 +165,7 @@ jobs:
           built = 0
           for folder, out_apk in targets:
               adir = find_dir(folder)
-              if not adir:
-                  continue
-              print(f"=== Building {out_apk} ===")
+              if not adir: continue
               res = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=adir, capture_output=True, text=True)
               if res.returncode != 0:
                   print(res.stdout[-3000:])
@@ -197,8 +177,6 @@ jobs:
 
           if built == 0:
               raise RuntimeError("SOURCE_BUNDLE.zip mein Android folders nahi mile!")
-          print("Built APKs:", os.listdir(out_apks))
-          EOF
       - uses: actions/upload-artifact@v4
         with:
           name: Mail-Studio-Android-APKs
