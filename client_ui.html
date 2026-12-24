@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>RUBY MAIL</title>
+<style>
+  :root {
+    --bg:#000000; --card:#080c14; --card2:#0e1522; --border:#1c293d;
+    --accent:#e11d48; --cyan:#38bdf8; --green:#10b981; --text:#f1f5f9; --muted:#8496ae;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; }
+  body { background:var(--bg); color:var(--text); padding:10px; min-height:100vh; }
+  .wrap { max-width:860px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
+
+  .topbar {
+    background:var(--card); border:1px solid var(--border); border-radius:13px;
+    padding:10px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;
+  }
+  .badge {
+    font-size:11px; padding:4px 9px; border-radius:99px; font-weight:700;
+    background:rgba(16,185,129,0.12); color:var(--green); border:1px solid rgba(16,185,129,0.3);
+  }
+
+  .tabs { display:none; gap:7px; }
+  .tab {
+    flex:1; background:var(--card); border:1px solid var(--border); color:var(--muted);
+    padding:10px 6px; border-radius:11px; text-align:center; font-weight:700; font-size:12.5px; cursor:pointer;
+  }
+  .tab.active { color:#fff; border-color:var(--accent); background:var(--card2); }
+
+  .card {
+    background:var(--card); border:1px solid var(--border); border-radius:13px;
+    padding:13px; display:flex; flex-direction:column; gap:10px;
+  }
+  .row { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+  input, select {
+    background:var(--card2); color:var(--text); border:1px solid var(--border);
+    border-radius:9px; padding:9px 11px; font-size:13px; outline:none;
+  }
+  input:focus, select:focus { border-color:var(--cyan); }
+
+  .mail-box {
+    background:#04070c; border:1px solid #1c2c44; border-radius:11px;
+    padding:12px; display:flex; flex-direction:column; gap:8px;
+  }
+  .mail-line { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .mail-addr { font-size:16.5px; font-weight:800; color:#ffffff; word-break:break-all; cursor:pointer; }
+
+  button {
+    border:none; border-radius:9px; padding:9px 13px; font-weight:700;
+    font-size:12.5px; cursor:pointer; color:#fff; transition:0.12s;
+  }
+  button:active { transform:scale(0.97); }
+  .btn-gen { background:linear-gradient(90deg, #e11d48, #be123c); color:#fff; flex:1; min-width:145px; font-size:13.5px; padding:11px; }
+  .btn-sec { background:var(--card2); border:1px solid var(--border); color:var(--text); }
+  .btn-cp { background:rgba(56,189,248,0.11); border:1px solid rgba(56,189,248,0.32); color:var(--cyan); padding:6px 11px; font-size:11.5px; }
+  .btn-otp { background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.45); color:var(--green); padding:6px 11px; font-size:12px; }
+  .btn-del { background:transparent; border:1px solid #2b394f; color:#94a3b8; padding:5px 9px; font-size:11.5px; }
+
+  .hist-card {
+    background:var(--card2); border:1px solid var(--border); border-radius:10px;
+    padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;
+  }
+  .hist-card.verified { border-color:rgba(16,185,129,0.55); }
+  .ver-tag {
+    background:rgba(16,185,129,0.18); color:var(--green); font-size:10.5px;
+    font-weight:800; padding:2px 7px; border-radius:5px; margin-left:6px;
+  }
+
+  .msg-card {
+    background:var(--card2); border:1px solid var(--border); border-radius:10px;
+    padding:11px; display:flex; flex-direction:column; gap:6px; cursor:pointer;
+  }
+  .empty { text-align:center; padding:18px 10px; color:var(--muted); font-size:12.5px; border:1px dashed #1b293e; border-radius:10px; }
+
+  .lock-screen { position:fixed; inset:0; background:rgba(0,0,0,0.96); z-index:9999; display:none; align-items:center; justify-content:center; padding:16px; }
+  .lock-card { background:#080c14; border:1px solid var(--border); border-radius:16px; max-width:420px; width:100%; padding:22px; display:flex; flex-direction:column; gap:12px; text-align:center; }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,0.88); display:none; align-items:center; justify-content:center; padding:12px; z-index:900; }
+  .modal { background:#080c14; border:1px solid var(--border); border-radius:13px; max-width:660px; width:100%; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; }
+  .toast {
+    position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+    background:#10b981; color:#001a0e; padding:8px 16px; border-radius:99px;
+    font-weight:800; font-size:12.5px; display:none; z-index:99999; box-shadow:0 4px 16px rgba(0,0,0,0.5);
+  }
+</style>
+</head>
+<body>
+
+<div class="toast" id="toastBox">Copied!</div>
+
+<div class="lock-screen" id="lockOverlay">
+  <div class="lock-card">
+    <h2 style="font-size:17px;color:#fff;" id="lockTitle">License Key Required</h2>
+    <p style="font-size:12.5px;color:var(--muted);line-height:1.45;" id="lockReason">Enter your License Key from Admin Panel to unlock RUBY MAIL.</p>
+    <input id="licInput" placeholder="Paste License Key..." style="text-align:center;font-weight:700;width:100%;">
+    <div class="row">
+      <button class="btn-sec" style="flex:1;" onclick="navigator.clipboard.readText().then(t=>document.getElementById('licInput').value=t.trim()).catch(()=>{})">Paste</button>
+      <button class="btn-gen" style="flex:2;" onclick="activateKey()">Activate</button>
+    </div>
+    <div style="padding-top:10px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);">
+      Support: <a href="mailto:asadwattoo6023@gmail.com" style="color:var(--cyan);text-decoration:none;font-weight:700;">asadwattoo6023@gmail.com</a>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="topbar">
+    <div class="row">
+      <strong style="font-size:14.5px;letter-spacing:0.3px;">RUBY MAIL</strong>
+      <span class="badge" id="srcBadge">LIVE</span>
+    </div>
+    <div class="row">
+      <span class="badge" id="quotaBadge" style="display:none;"></span>
+      <button class="btn-sec" style="padding:5px 10px;font-size:11.5px;" onclick="exportSavedCsv()">CSV</button>
+      <button class="btn-del" id="btnLockOut" style="display:none;" onclick="lockClientApp()">Key</button>
+    </div>
+  </div>
+
+  <div class="tabs" id="providerTabsBar">
+    <div class="tab" id="tb_ruby" onclick="switchProviderNow('ruby')">Ruby Mail</div>
+    <div class="tab" id="tb_baba" onclick="switchProviderNow('baba')">Baba Mail</div>
+    <div class="tab" id="tb_emerald" onclick="switchProviderNow('emerald')">Emerald Mail</div>
+  </div>
+
+  <!-- SIMPLE CLEAN MAIL GENERATOR & 1-TAP COPY CARD -->
+  <div class="card">
+    <div class="row">
+      <input id="customPre" placeholder="Custom username (optional)" style="flex:1;min-width:155px;">
+      <select id="domSel" style="min-width:175px;"></select>
+    </div>
+
+    <div class="mail-box">
+      <div class="mail-line">
+        <span class="mail-addr" id="dispEmail" onclick="copyVal(curEmail,'Email Copied!')">Generating...</span>
+        <button class="btn-cp" onclick="copyVal(curEmail,'Email Copied!')">Copy Email</button>
+      </div>
+      <div class="mail-line" style="padding-top:7px;border-top:1px solid #131e2e;">
+        <span style="font-size:13px;color:var(--muted);">Password: <b style="color:var(--cyan);font-family:monospace;font-size:14px;cursor:pointer;" id="dispPass" onclick="copyVal(curPass,'Password Copied!')">wattoo37</b></span>
+        <div class="row">
+          <button class="btn-otp" id="topOtpBtn" style="display:none;" onclick="copyVal(curOtp,'OTP Copied!')">OTP: <span id="topOtpTxt"></span> <small id="topOtpAgo" style="opacity:0.85;margin-left:4px;"></small></button>
+          <button class="btn-cp" onclick="copyVal(curPass,'Password Copied!')">Copy Pass</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="btn-gen" onclick="generateMailNow()">Generate Mail</button>
+      <button class="btn-sec" onclick="copyVal(curEmail,'Email Copied!')">Copy Mail</button>
+      <button class="btn-sec" onclick="refreshInboxNow(true)">Refresh Inbox</button>
+    </div>
+  </div>
+
+  <!-- CLEAN LIVE INBOX -->
+  <div class="card">
+    <div class="mail-line">
+      <strong style="font-size:13.5px;">Live Inbox (<span id="msgCnt">0</span>)</strong>
+      <span style="font-size:11.5px;color:var(--muted);">Checked: <b style="color:var(--cyan);" id="chkClock">--:--:--</b></span>
+    </div>
+    <div id="inboxBox" style="display:flex;flex-direction:column;gap:8px;max-height:330px;overflow-y:auto;">
+      <div class="empty">Waiting for incoming OTP / verification email...</div>
+    </div>
+  </div>
+
+  <!-- CLEAN SAVED HISTORY (CLICK ANY EMAIL TO VIEW ITS INBOX + 1-TAP COPY) -->
+  <div class="card">
+    <div class="mail-line">
+      <strong style="font-size:13.5px;">Saved Mails (<span id="histCnt">0</span>)</strong>
+      <div class="row">
+        <select id="filterVer" onchange="renderHistory()" style="padding:6px 9px;font-size:12px;">
+          <option value="cur">All Saved</option>
+          <option value="otp">OTP Received</option>
+        </select>
+        <input id="searchQ" placeholder="Search..." oninput="renderHistory()" style="padding:6px 10px;font-size:12px;width:135px;">
+        <button class="btn-del" onclick="deleteAllProviderHistory()">Clear</button>
+      </div>
+    </div>
+    <div id="histBox" style="display:flex;flex-direction:column;gap:7px;max-height:320px;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="readModal" onclick="if(event.target===this)this.style.display='none'">
+  <div class="modal">
+    <div style="padding:11px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+      <strong id="mSubj" style="font-size:14px;">Message</strong>
+      <button class="btn-sec" style="padding:4px 10px;" onclick="document.getElementById('readModal').style.display='none'">✕</button>
+    </div>
+    <div id="mBody" style="padding:14px;overflow-y:auto;font-size:13px;line-height:1.5;"></div>
+  </div>
+</div>
+
+<script>
+const APP_MODE = 'ruby';
+const IS_PERSONAL = true;
+const RUBY_DOMS = ["gemail.cfd","pemail.cfd","aemail.cfd","amail.cfd","demail.cfd","cemail.cfd","alowe.buzz","albin.buzz","subsb.sbs","mylife.cfd","babja.cyou","ggmm.site","astda.space","sadas.cyou","shaja.cyou","flashysi.sbs"];
+let EMERALD_DOMS = ["1secmail.com","1secmail.org","1secmail.net","esiix.com","wwjmp.com"];
+let ALLOWED_LIST = APP_MODE === 'ruby' ? ['ruby'] : (APP_MODE === 'emerald' ? ['emerald'] : ['ruby','baba','emerald']);
+
+let prov = 'ruby', curEmail = '', curPass = 'wattoo37', curOtp = '', curOtpMs = 0, curOtpClock = '';
+let historyList = [], inboxList = [], isPolling = false;
+
+if (!IS_PERSONAL) document.getElementById('btnLockOut').style.display = 'inline-block';
+
+function formatAgo(ms) {
+  if (!ms) return '';
+  const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (sec < 5) return 'now';
+  if (sec < 60) return sec + 's ago';
+  const m = Math.floor(sec / 60);
+  if (m < 60) return m + 'm ago';
+  return Math.floor(m / 60) + 'h ago';
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toastBox');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(window.__tt);
+  window.__tt = setTimeout(() => { t.style.display = 'none'; }, 1800);
+}
+
+function copyVal(v, msg) {
+  if (!v || v === 'Generating...') return;
+  if (window.AndroidApp && window.AndroidApp.copyInstant) {
+    try { window.AndroidApp.copyInstant(v, msg || 'Copied!'); } catch(e) {}
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(v).catch(() => fallbackCopy(v));
+  } else {
+    fallbackCopy(v);
+  }
+  showToast(msg || 'Copied!');
+}
+
+function fallbackCopy(v) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = v; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    document.execCommand('copy'); ta.remove();
+  } catch(e) {}
+}
+
+function applyAllowedTabsUI() {
+  const list = APP_MODE === 'ruby' ? ['ruby'] : (APP_MODE === 'emerald' ? ['emerald'] : ALLOWED_LIST);
+  const bar = document.getElementById('providerTabsBar');
+  // Show tabs ONLY when more than 1 provider is active (keeps single-provider apps 100% pure & simple like PC Ruby Mail!)
+  bar.style.display = list.length > 1 ? 'flex' : 'none';
+  ['ruby','baba','emerald'].forEach(k => {
+    const el = document.getElementById('tb_' + k);
+    if (el) {
+      el.style.display = list.includes(k) ? 'block' : 'none';
+      el.classList.toggle('active', k === prov);
+    }
+  });
+  if (!list.includes(prov)) prov = list[0] || 'ruby';
+}
+
+window.__bridgeCbs = {};
+function callApi(method, argObj) {
+  return new Promise((resolve) => {
+    if (window.AndroidApp) {
+      const cid = 'cb_' + Date.now() + '_' + Math.floor(Math.random()*99999);
+      let done = false;
+      const t = setTimeout(() => { if(!done){done=true; resolve({});} }, 6500);
+      window.__bridgeCbs[cid] = (js) => { if(done) return; done=true; clearTimeout(t); delete window.__bridgeCbs[cid]; try{resolve(JSON.parse(js));}catch(e){resolve({});} };
+      window.AndroidApp.invokeAsync(method, JSON.stringify(argObj||{}), cid);
+    } else {
+      fetch('/api/' + method, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(argObj||{})})
+        .then(r=>r.json()).then(resolve).catch(()=>resolve({}));
+    }
+  });
+}
+
+function populateDoms() {
+  const s = document.getElementById('domSel'); s.innerHTML = '';
+  const list = prov==='ruby' ? RUBY_DOMS : (prov==='baba' ? ['downloaderbaba.com'] : EMERALD_DOMS);
+  if (prov==='ruby') {
+    const r = document.createElement('option'); r.value='random'; r.textContent='Random Domain'; s.appendChild(r);
+  }
+  list.forEach(d => { const o=document.createElement('option'); o.value=d; o.textContent='@'+d; s.appendChild(o); });
+}
+
+function switchProviderNow(p) {
+  prov = p;
+  applyAllowedTabsUI();
+  populateDoms();
+  renderHistory();
+  const pHist = historyList.filter(h => (h.provider||'ruby') === prov);
+  if (pHist.length > 0) {
+    openSavedEmailInbox(pHist[0].email, pHist[0].password||'wattoo37', pHist[0].otp||'', pHist[0].otp_received_ms||0, pHist[0].otp_clock||'', false);
+  } else {
+    generateMailNow();
+  }
+}
+
+function updateTopOtpUi() {
+  const btn = document.getElementById('topOtpBtn');
+  if (curOtp) {
+    document.getElementById('topOtpTxt').textContent = curOtp;
+    document.getElementById('topOtpAgo').textContent = curOtpMs ? ('(' + formatAgo(curOtpMs) + ')') : '';
+    btn.style.display = 'inline-block';
+  } else {
+    btn.style.display = 'none';
+  }
+}
+
+function openSavedEmailInbox(em, pw, otp, otpMs, otpClock, toastIt) {
+  curEmail = em; curPass = pw || 'wattoo37';
+  curOtp = otp || ''; curOtpMs = otpMs || 0; curOtpClock = otpClock || '';
+  document.getElementById('dispEmail').textContent = curEmail;
+  document.getElementById('dispPass').textContent = curPass;
+  updateTopOtpUi();
+  if (toastIt) showToast('Inbox: ' + em);
+  refreshInboxNow(false);
+}
+
+function applyLicenseUi(lic) {
+  if (lic && Array.isArray(lic.allowed_providers) && lic.allowed_providers.length && APP_MODE === 'all') {
+    ALLOWED_LIST = lic.allowed_providers;
+    applyAllowedTabsUI();
+  }
+  if (IS_PERSONAL) {
+    document.getElementById('lockOverlay').style.display = 'none';
+    return true;
+  }
+  if (!lic || !lic.valid) {
+    document.getElementById('lockOverlay').style.display = 'flex';
+    if (lic && lic.message) document.getElementById('lockReason').textContent = lic.message;
+    return false;
+  }
+  document.getElementById('lockOverlay').style.display = 'none';
+  const qb = document.getElementById('quotaBadge');
+  qb.style.display = 'inline-block';
+  qb.textContent = (lic.today_confirmed || 0) + '/' + (lic.daily_limit || 100) + ' • ' + (lic.days_left || 30) + 'd';
+  return true;
+}
+
+async function activateKey() {
+  const k = document.getElementById('licInput').value.trim(); if(!k) return;
+  const r = await callApi('activate_license', {key:k});
+  if (r.license && r.license.valid) {
+    applyLicenseUi(r.license);
+    switchProviderNow(ALLOWED_LIST[0] || 'ruby');
+  } else {
+    applyLicenseUi(r.license || {valid:false, message:'Invalid License Key'});
+  }
+}
+
+async function lockClientApp() {
+  await callApi('logout_license', {});
+  applyLicenseUi({valid:false, message:'Enter your License Key from Admin Panel.'});
+}
+
+async function generateMailNow() {
+  const dom = document.getElementById('domSel').value;
+  const pre = document.getElementById('customPre').value.trim().toLowerCase();
+  const r = await callApi('generate_mail', {provider:prov, domain:dom, prefix:pre, custom_password:'wattoo37', bypass:IS_PERSONAL});
+  if (r && r.ok===false && r.license_error) { applyLicenseUi(r.license_error); return; }
+  if (r && r.account) {
+    historyList = r.history || historyList;
+    if (r.license) applyLicenseUi(r.license);
+    document.getElementById('customPre').value = '';
+    inboxList = [];
+    renderInbox();
+    openSavedEmailInbox(r.account.email, r.account.password||'wattoo37', '', 0, '', false);
+    renderHistory();
+    copyVal(curEmail, 'Email Copied!');
+  }
+}
+
+async function refreshInboxNow(manual) {
+  if (!curEmail || !curEmail.includes('@') || isPolling) return;
+  isPolling = true;
+  if (manual) showToast('Checking Inbox...');
+  const r = await callApi('check_inbox', {email:curEmail, bypass:IS_PERSONAL});
+  document.getElementById('chkClock').textContent = r.checked_at || '--:--:--';
+  if (r.source) document.getElementById('srcBadge').textContent = r.source.toUpperCase();
+  inboxList = r.messages || [];
+  if (r.history) historyList = r.history;
+  if (r.license && !IS_PERSONAL && !r.license.valid) { applyLicenseUi(r.license); isPolling = false; return; }
+  if (r.license && !IS_PERSONAL) applyLicenseUi(r.license);
+  renderInbox();
+  renderHistory();
+  isPolling = false;
+}
+
+function renderInbox() {
+  const box = document.getElementById('inboxBox');
+  document.getElementById('msgCnt').textContent = inboxList.length;
+  if (!inboxList.length) {
+    box.innerHTML = `<div class="empty">Waiting for incoming OTP / email on <b>${esc(curEmail)}</b>...</div>`;
+    return;
+  }
+  const topM = inboxList.find(m => m.otp);
+  if (topM) {
+    curOtp = topM.otp;
+    curOtpMs = topM.received_ms || Date.now();
+    curOtpClock = topM.received_clock || '';
+    updateTopOtpUi();
+  }
+  box.innerHTML = inboxList.map((m, i) => `
+    <div class="msg-card" style="${m.otp ? 'border-color:rgba(16,185,129,0.55);' : ''}" onclick="openMsgModal(${i})">
+      <div class="mail-line" style="font-size:11.5px;color:var(--muted);">
+        <span>From: <b style="color:#e2e8f0;">${esc(m.from)}</b></span>
+        <span>${esc(m.received_clock || m.date)} ${m.received_ms ? '• ' + formatAgo(m.received_ms) : ''}</span>
+      </div>
+      <div style="font-weight:700;font-size:13.5px;color:#fff;">${esc(m.subject)}</div>
+      <div style="font-size:12px;color:#94a3b8;">${esc((m.text||'').slice(0,160))}</div>
+      ${m.otp ? `<div class="row"><button class="btn-otp" onclick="event.stopPropagation();copyVal('${esc(m.otp)}','OTP Copied!')">Copy OTP: ${esc(m.otp)}</button></div>` : ''}
+    </div>`).join('');
+}
+
+function openMsgModal(idx) {
+  const m = inboxList[idx]; if (!m) return;
+  document.getElementById('mSubj').textContent = m.subject;
+  document.getElementById('mBody').innerHTML =
+    (m.otp ? `<div style="margin-bottom:10px;padding:10px;border:1px solid var(--green);border-radius:9px;display:flex;justify-content:space-between;align-items:center;">
+      <span>Code: <b style="color:var(--green);font-size:18px;">${esc(m.otp)}</b> <small style="color:var(--muted);">(${esc(m.received_clock||'')})</small></span>
+      <button class="btn-otp" onclick="copyVal('${esc(m.otp)}','OTP Copied!')">Copy OTP</button></div>` : '') +
+    (m.html || `<pre style="white-space:pre-wrap">${esc(m.text)}</pre>`);
+  document.getElementById('readModal').style.display = 'flex';
+}
+
+async function deleteSingleMail(em) {
+  const r = await callApi('delete_history', {email:em, provider:prov, delete_all:false});
+  if (r.history) historyList = r.history;
+  renderHistory();
+}
+
+async function deleteAllProviderHistory() {
+  if (!confirm('Clear saved mails list?')) return;
+  const r = await callApi('delete_history', {email:'', provider:prov, delete_all:true});
+  if (r.history) historyList = r.history;
+  renderHistory();
+}
+
+function renderHistory() {
+  const q = (document.getElementById('searchQ').value||'').toLowerCase();
+  const fv = document.getElementById('filterVer').value;
+  const arr = historyList.filter(h => {
+    const hp = h.provider || ((h.email||'').includes('downloaderbaba')?'baba':'ruby');
+    if (!ALLOWED_LIST.includes(hp) || hp !== prov) return false;
+    if (fv === 'otp' && !h.otp && !h.verified) return false;
+    return (h.email||'').toLowerCase().includes(q) || (h.otp||'').includes(q);
+  });
+  document.getElementById('histCnt').textContent = arr.length;
+  if (!arr.length) {
+    document.getElementById('histBox').innerHTML = `<div class="empty">No saved mails yet.</div>`;
+    return;
+  }
+  document.getElementById('histBox').innerHTML = arr.map(h => {
+    const pw = h.password || 'wattoo37';
+    return `
+    <div class="hist-card ${h.otp || h.verified ? 'verified' : ''}">
+      <div style="flex:1;min-width:180px;cursor:pointer;" onclick="openSavedEmailInbox('${esc(h.email)}','${esc(pw)}','${esc(h.otp||'')}',${h.otp_received_ms||0},'${esc(h.otp_clock||'')}',true)">
+        <div style="font-weight:700;font-size:13.5px;color:#fff;word-break:break-all;">
+          ${esc(h.email)}
+          ${h.otp ? `<span class="ver-tag">OTP: ${esc(h.otp)}</span>` : ''}
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+          Pass: <b style="color:var(--cyan);font-family:monospace;">${esc(pw)}</b>
+          ${h.otp_received_ms ? ` • ${h.otp_clock ? h.otp_clock + ' (' + formatAgo(h.otp_received_ms) + ')' : formatAgo(h.otp_received_ms)}` : ''}
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn-sec" style="padding:5px 9px;font-size:11px;" onclick="openSavedEmailInbox('${esc(h.email)}','${esc(pw)}','${esc(h.otp||'')}',${h.otp_received_ms||0},'${esc(h.otp_clock||'')}',true)">Inbox</button>
+        <button class="btn-cp" onclick="copyVal('${esc(h.email)}','Email Copied!')">Copy</button>
+        ${h.otp ? `<button class="btn-otp" onclick="copyVal('${esc(h.otp)}','OTP Copied!')">OTP</button>` : ''}
+        <button class="btn-del" onclick="deleteSingleMail('${esc(h.email)}')">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function exportSavedCsv() {
+  if (window.AndroidApp) { const r=await callApi('export_csv',{}); if(r.path) alert('Saved CSV:\n'+r.path); }
+  else window.open('/api/export_csv_get','_blank');
+}
+
+function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+window.onload = async () => {
+  applyAllowedTabsUI();
+  populateDoms();
+  const init = await callApi('init_app', {bypass:IS_PERSONAL});
+  if (init.emerald_domains && init.emerald_domains.length) { EMERALD_DOMS = init.emerald_domains; populateDoms(); }
+  historyList = init.history || [];
+  if (applyLicenseUi(init.license)) {
+    switchProviderNow(ALLOWED_LIST.includes(prov) ? prov : (ALLOWED_LIST[0] || 'ruby'));
+  } else {
+    renderHistory();
+  }
+  setInterval(() => {
+    if (document.getElementById('lockOverlay').style.display !== 'flex') refreshInboxNow(false);
+  }, 3400);
+  setInterval(() => {
+    if (curOtp) updateTopOtpUi();
+  }, 15000);
+};
+</script>
+</body></html>
