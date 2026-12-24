@@ -1,0 +1,167 @@
+name: Build Ruby Mail + Instant Mail + 3-in-1 Mail Studio Suite (6 EXEs + 6 APKs)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exes:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build All 6 Standalone Windows EXEs
+        shell: python
+        run: |
+          import os, glob, shutil, zipfile, subprocess, sys
+          subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
+          work_root = os.path.abspath("_w")
+          out_exes = os.path.abspath("out_exes")
+          os.makedirs(work_root, exist_ok=True)
+          os.makedirs(out_exes, exist_ok=True)
+
+          for z in sorted(glob.glob("**/*.zip", recursive=True)):
+              if z.startswith("_w"): continue
+              try:
+                  with zipfile.ZipFile(z) as zf:
+                      if any("pc_1_ruby_mail" in n for n in zf.namelist()):
+                          zf.extractall(work_root)
+                          break
+              except Exception:
+                  pass
+
+          def find_pc_dir(folder_name):
+              for r, dirs, _ in os.walk("."):
+                  if folder_name in dirs:
+                      cand = os.path.abspath(os.path.join(r, folder_name))
+                      if os.path.exists(os.path.join(cand, "app_main.py")):
+                          return cand
+              return None
+
+          targets = [
+              ("pc_1_ruby_mail", "1_Ruby_Mail_Original"),
+              ("pc_2_instant_mail", "2_Instant_Mail_GreenWhite"),
+              ("pc_3_mail_studio_all", "3_Mail_Studio_3in1_Unlocked"),
+              ("pc_4_mail_admin", "4_Mail_Admin_Master"),
+              ("pc_5_ruby_client", "5_Ruby_Mail_Client"),
+              ("pc_6_mail_studio_client", "6_Mail_Studio_3in1_Client"),
+          ]
+          built = 0
+          for folder, exe_name in targets:
+              fdir = find_pc_dir(folder)
+              if not fdir: continue
+              cmd = [
+                  sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
+                  "--name", exe_name,
+                  "--add-data", "index.html;.",
+                  "--add-data", "mail_core.py;.",
+                  "--hidden-import", "mail_core"
+              ]
+              if os.path.exists(os.path.join(fdir, "app_icon.ico")):
+                  cmd += ["--icon", "app_icon.ico"]
+              cmd.append("app_main.py")
+              subprocess.run(cmd, cwd=fdir, check=True)
+              shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(out_exes, f"{exe_name}.exe"))
+              built += 1
+
+          if built == 0:
+              raise FileNotFoundError("Upload Complete_Ruby_Instant_Baba_Mail_Suite.zip to the repo!")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mail-Suite-Windows-EXEs
+          path: out_exes/*.exe
+
+  build-android-apks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+      - name: Build All 6 Signed Android APKs
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
+          python3 - << 'EOF'
+          import os, glob, shutil, zipfile, subprocess
+
+          work_root = os.path.abspath("_u")
+          out_apks = os.path.abspath("out_apks")
+          os.makedirs(work_root, exist_ok=True)
+          os.makedirs(out_apks, exist_ok=True)
+
+          for z in sorted(glob.glob("**/*.zip", recursive=True)):
+              if z.startswith("_u"): continue
+              try:
+                  with zipfile.ZipFile(z) as zf:
+                      if any("android_1_ruby_mail" in n for n in zf.namelist()):
+                          zf.extractall(work_root)
+                          break
+              except Exception:
+                  pass
+
+          def find_dir(folder_name):
+              for r, dirs, _ in os.walk("."):
+                  if folder_name in dirs:
+                      cand = os.path.abspath(os.path.join(r, folder_name))
+                      if os.path.exists(os.path.join(cand, "app", "build.gradle")):
+                          return cand
+              return None
+
+          targets = [
+              ("android_1_ruby_mail", "1_Ruby_Mail_Original.apk"),
+              ("android_2_instant_mail", "2_Instant_Mail_GreenWhite.apk"),
+              ("android_3_mail_studio_all", "3_Mail_Studio_3in1_Unlocked.apk"),
+              ("android_4_mail_admin", "4_Mail_Admin_Master.apk"),
+              ("android_5_ruby_client", "5_Ruby_Mail_Client.apk"),
+              ("android_6_mail_studio_client", "6_Mail_Studio_3in1_Client.apk"),
+          ]
+          built = 0
+          for folder, out_apk in targets:
+              adir = find_dir(folder)
+              if not adir: continue
+              res = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=adir, capture_output=True, text=True)
+              if res.returncode != 0:
+                  print(res.stdout[-3000:]); print(res.stderr[-3000:])
+                  raise RuntimeError(f"Gradle failed on {folder}")
+              apks = glob.glob(os.path.join(adir, "app/build/outputs/apk/**/*.apk"), recursive=True)
+              shutil.copy2(apks[0], os.path.join(out_apks, out_apk))
+              built += 1
+
+          if built == 0:
+              raise FileNotFoundError("Upload Complete_Ruby_Instant_Baba_Mail_Suite.zip to the repo!")
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mail-Suite-Android-APKs
+          path: out_apks/*.apk
+
+  publish-release:
+    needs: [build-windows-exes, build-android-apks]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: rel
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mail-suite-${{ github.run_number }}
+          name: "Ruby Mail + Instant Mail + 3-in-1 Baba Mail Studio (#${{ github.run_number }})"
+          files: |
+            rel/Mail-Suite-Windows-EXEs/*.exe
+            rel/Mail-Suite-Android-APKs/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
