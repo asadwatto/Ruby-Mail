@@ -1,4 +1,4 @@
-name: Build Mail Studio V2 Simple Gmail UI + Secure Admin (6 EXEs + 6 APKs)
+name: Build Mail Studio V3 Complete (7 EXEs + 7 APKs)
 
 on:
   push:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build All 6 Mail Studio V2 EXEs
+      - name: Build All 7 Mail Studio V3 EXEs
         shell: python
         run: |
           import os, glob, shutil, zipfile, subprocess, sys
@@ -26,7 +26,6 @@ jobs:
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(out_exes, exist_ok=True)
 
-          # Prefer SOURCE_BUNDLE.zip if present so Web-UI uploads over older repos always build V2!
           extracted_bundle = False
           if os.path.exists("SOURCE_BUNDLE.zip"):
               with zipfile.ZipFile("SOURCE_BUNDLE.zip") as zf:
@@ -37,7 +36,7 @@ jobs:
                   if z.startswith("_w"): continue
                   try:
                       with zipfile.ZipFile(z) as zf:
-                          if any("pc_admin_mail_panel" in n for n in zf.namelist()):
+                          if any("pc_personal_baba_mail" in n for n in zf.namelist()):
                               zf.extractall(work_root)
                               extracted_bundle = True
                               break
@@ -55,12 +54,13 @@ jobs:
               return None
 
           targets = [
-              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "1_Ruby_Mail_V2_Unlocked"),
-              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "2_Emerald_Mail_V2_Unlocked"),
-              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "3_Mail_Studio_V2_Unlocked"),
-              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "4_Mail_Admin_Master_V2"),
-              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "5_Ruby_Client_1Week_V2"),
-              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "6_Mail_Client_1Week_V2"),
+              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "1_Ruby_Mail_V3_Unlocked"),
+              ("pc_personal_baba_mail", "mail_app.py", "client_ui.html", "2_Baba_Mail_V3_Unlocked"),
+              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "3_Emerald_Mail_V3_Unlocked"),
+              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "4_Mail_Studio_V3_Unlocked"),
+              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "5_Mail_Admin_Master_V3"),
+              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "6_Ruby_Client_V3"),
+              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "7_Mail_Client_V3"),
           ]
           for folder, entry_py, ui_html, exe_name in targets:
               fdir = find_pc_dir(folder)
@@ -74,7 +74,7 @@ jobs:
               shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(out_exes, f"{exe_name}.exe"))
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V2-Windows-EXEs
+          name: Mail-Studio-V3-Windows-EXEs
           path: out_exes/*.exe
 
   build-mail-apks:
@@ -88,7 +88,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build All 6 Mail Studio V2 Android APKs
+      - name: Build All 7 Mail Studio V3 Android APKs
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -113,7 +113,7 @@ jobs:
                   if z.startswith("_u"): continue
                   try:
                       with zipfile.ZipFile(z) as zf:
-                          if any("android_admin_mail_panel" in n for n in zf.namelist()):
+                          if any("android_personal_baba_mail" in n for n in zf.namelist()):
                               zf.extractall(work_root)
                               extracted_bundle = True
                               break
@@ -131,12 +131,13 @@ jobs:
               return None
 
           targets = [
-              ("android_personal_ruby_original", "1_Ruby_Mail_V2_Unlocked.apk"),
-              ("android_personal_emerald_mail", "2_Emerald_Mail_V2_Unlocked.apk"),
-              ("android_personal_mail_studio", "3_Mail_Studio_V2_Unlocked.apk"),
-              ("android_admin_mail_panel", "4_Mail_Admin_Master_V2.apk"),
-              ("android_client_ruby_mail", "5_Ruby_Client_1Week_V2.apk"),
-              ("android_client_mail_studio", "6_Mail_Client_1Week_V2.apk"),
+              ("android_personal_ruby_original", "1_Ruby_Mail_V3_Unlocked.apk"),
+              ("android_personal_baba_mail", "2_Baba_Mail_V3_Unlocked.apk"),
+              ("android_personal_emerald_mail", "3_Emerald_Mail_V3_Unlocked.apk"),
+              ("android_personal_mail_studio", "4_Mail_Studio_V3_Unlocked.apk"),
+              ("android_admin_mail_panel", "5_Mail_Admin_Master_V3.apk"),
+              ("android_client_ruby_mail", "6_Ruby_Client_V3.apk"),
+              ("android_client_mail_studio", "7_Mail_Client_V3.apk"),
           ]
           for folder, out_apk in targets:
               adir = find_dir(folder)
@@ -152,7 +153,7 @@ jobs:
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V2-Android-APKs
+          name: Mail-Studio-V3-Android-APKs
           path: out_apks/*.apk
 
   publish-mail-release:
@@ -164,10 +165,10 @@ jobs:
           path: rel
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mail-suite-v2-${{ github.run_number }}
-          name: "Mail Studio V2 (Simple Gmail UI + Secure 1-Week Admin) #${{ github.run_number }}"
+          tag_name: mail-suite-v3-${{ github.run_number }}
+          name: "Mail Studio V3 Complete (7 EXEs + 7 APKs) #${{ github.run_number }}"
           files: |
-            rel/Mail-Studio-V2-Windows-EXEs/*.exe
-            rel/Mail-Studio-V2-Android-APKs/*.apk
+            rel/Mail-Studio-V3-Windows-EXEs/*.exe
+            rel/Mail-Studio-V3-Android-APKs/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title One-Click GitHub Uploader (Mail Studio V2 Simple Gmail UI + Secure Admin)
+title One-Click GitHub Uploader (Mail Studio V3 - 7 EXEs + 7 APKs)
 color 0B
 where git >nul 2>nul
 if errorlevel 1 goto :NO_GIT
@@ -17,10 +17,10 @@ git remote remove origin >nul 2>nul
 git remote add origin "%REPO_URL%"
 git branch -M main
 git add -A
-git commit -m "Mail Studio V2: Simple Gmail UI + Fixed Live Admin Block/Expire/1-Week Limit + New Package Names"
+git commit -m "Mail Studio V3: 7 Apps (Baba Mail Added) + Auto Cloud + Preloaded Packs + Prefix Lock + Bubble Float"
 git push -u origin main --force
 echo.
-echo [SUCCESS] Uploaded V2! Open GitHub Actions / Releases in 4-5 minutes to download all 6 APKs & 6 EXEs!
+echo [SUCCESS] Uploaded V3! Open GitHub Actions / Releases in 4-5 minutes to download all 7 APKs & 7 EXEs!
 pause
 exit /b 0
 
