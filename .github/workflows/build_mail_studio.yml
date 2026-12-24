@@ -1,4 +1,4 @@
-name: Build Ruby Mail + Instant Mail + 3-in-1 Mail Studio Suite (6 EXEs + 6 APKs)
+name: Build Ruby Mail Original + Emerald Mail + Mail Studio Suite (6 EXEs + 6 APKs)
 
 on:
   push:
@@ -9,57 +9,73 @@ permissions:
   contents: write
 
 jobs:
-  build-windows-exes:
+  build-mail-exes:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build All 6 Standalone Windows EXEs
+      - name: Build All 6 Mail Studio Windows EXEs
         shell: python
         run: |
           import os, glob, shutil, zipfile, subprocess, sys
           subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
           work_root = os.path.abspath("_w")
           out_exes = os.path.abspath("out_exes")
-          os.makedirs(work_root, exist_ok=True); os.makedirs(out_exes, exist_ok=True)
+          os.makedirs(work_root, exist_ok=True)
+          os.makedirs(out_exes, exist_ok=True)
+
           for z in sorted(glob.glob("**/*.zip", recursive=True)):
               if z.startswith("_w"): continue
               try:
                   with zipfile.ZipFile(z) as zf:
-                      if any("pc_1_ruby_mail" in n for n in zf.namelist()):
-                          zf.extractall(work_root); break
-              except Exception: pass
+                      if any("pc_personal_emerald_mail" in n for n in zf.namelist()):
+                          print(f"[EXTRACT] Extracting {z} ...")
+                          zf.extractall(work_root)
+                          break
+              except Exception:
+                  pass
 
           def find_pc_dir(folder_name):
               for r, dirs, _ in os.walk("."):
                   if folder_name in dirs:
                       cand = os.path.abspath(os.path.join(r, folder_name))
-                      if os.path.exists(os.path.join(cand, "app_main.py")): return cand
+                      if os.path.exists(os.path.join(cand, "enterprise_core.py")):
+                          return cand
               return None
 
-          for folder, exe_name in [
-              ("pc_1_ruby_mail", "1_Ruby_Mail_Original"),
-              ("pc_2_instant_mail", "2_Instant_Mail_GreenWhite"),
-              ("pc_3_mail_studio_all", "3_Mail_Studio_3in1_Unlocked"),
-              ("pc_4_mail_admin", "4_Mail_Admin_Master"),
-              ("pc_5_ruby_client", "5_Ruby_Mail_Client"),
-              ("pc_6_mail_studio_client", "6_Mail_Studio_3in1_Client"),
-          ]:
+          targets = [
+              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "1_Ruby_Mail_Original_Unlocked"),
+              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "2_Emerald_Mail_Unlocked"),
+              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "3_Mail_Studio_AllInOne_Unlocked"),
+              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "4_Mail_Admin_Master"),
+              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "5_Ruby_Mail_Client"),
+              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "6_Mail_Studio_Client"),
+          ]
+          built = 0
+          for folder, entry_py, ui_html, exe_name in targets:
               fdir = find_pc_dir(folder)
-              if not fdir: continue
-              cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name, "--add-data", "index.html;.", "--add-data", "mail_core.py;.", "--hidden-import", "mail_core"]
-              if os.path.exists(os.path.join(fdir, "app_icon.ico")): cmd += ["--icon", "app_icon.ico"]
-              cmd.append("app_main.py")
+              if not fdir:
+                  continue
+              cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name, "--add-data", f"{ui_html};."]
+              if os.path.exists(os.path.join(fdir, "app_icon.ico")):
+                  cmd += ["--icon", "app_icon.ico"]
+              cmd.append(entry_py)
               subprocess.run(cmd, cwd=fdir, check=True)
               shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(out_exes, f"{exe_name}.exe"))
+              built += 1
+
+          if built == 0:
+              raise RuntimeError("SOURCE_BUNDLE.zip mein folders nahi mile!")
+          print("Built EXEs:", os.listdir(out_exes))
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Suite-Windows-EXEs
+          name: Mail-Studio-Windows-EXEs
           path: out_exes/*.exe
+          if-no-files-found: error
 
-  build-android-apks:
+  build-mail-apks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +86,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build All 6 Signed Android APKs
+      - name: Build All 6 Mail Studio Android APKs
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -79,47 +95,66 @@ jobs:
           fi
           python3 - << 'EOF'
           import os, glob, shutil, zipfile, subprocess
-          work_root = os.path.abspath("_u"); out_apks = os.path.abspath("out_apks")
-          os.makedirs(work_root, exist_ok=True); os.makedirs(out_apks, exist_ok=True)
+
+          work_root = os.path.abspath("_u")
+          out_apks = os.path.abspath("out_apks")
+          os.makedirs(work_root, exist_ok=True)
+          os.makedirs(out_apks, exist_ok=True)
+
           for z in sorted(glob.glob("**/*.zip", recursive=True)):
               if z.startswith("_u"): continue
               try:
                   with zipfile.ZipFile(z) as zf:
-                      if any("android_1_ruby_mail" in n for n in zf.namelist()):
-                          zf.extractall(work_root); break
-              except Exception: pass
+                      if any("android_personal_emerald_mail" in n for n in zf.namelist()):
+                          print(f"[EXTRACT] Extracting {z} ...")
+                          zf.extractall(work_root)
+                          break
+              except Exception:
+                  pass
 
           def find_dir(folder_name):
               for r, dirs, _ in os.walk("."):
                   if folder_name in dirs:
                       cand = os.path.abspath(os.path.join(r, folder_name))
-                      if os.path.exists(os.path.join(cand, "app", "build.gradle")): return cand
+                      if os.path.exists(os.path.join(cand, "app", "build.gradle")):
+                          return cand
               return None
 
-          for folder, out_apk in [
-              ("android_1_ruby_mail", "1_Ruby_Mail_Original.apk"),
-              ("android_2_instant_mail", "2_Instant_Mail_GreenWhite.apk"),
-              ("android_3_mail_studio_all", "3_Mail_Studio_3in1_Unlocked.apk"),
-              ("android_4_mail_admin", "4_Mail_Admin_Master.apk"),
-              ("android_5_ruby_client", "5_Ruby_Mail_Client.apk"),
-              ("android_6_mail_studio_client", "6_Mail_Studio_3in1_Client.apk"),
-          ]:
+          targets = [
+              ("android_personal_ruby_original", "1_Ruby_Mail_Original_Unlocked.apk"),
+              ("android_personal_emerald_mail", "2_Emerald_Mail_Unlocked.apk"),
+              ("android_personal_mail_studio", "3_Mail_Studio_AllInOne_Unlocked.apk"),
+              ("android_admin_mail_panel", "4_Mail_Admin_Master.apk"),
+              ("android_client_ruby_mail", "5_Ruby_Mail_Client.apk"),
+              ("android_client_mail_studio", "6_Mail_Studio_Client.apk"),
+          ]
+          built = 0
+          for folder, out_apk in targets:
               adir = find_dir(folder)
-              if not adir: continue
+              if not adir:
+                  continue
+              print(f"=== Building {out_apk} ===")
               res = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=adir, capture_output=True, text=True)
               if res.returncode != 0:
-                  print(res.stdout[-3000:]); print(res.stderr[-3000:])
-                  raise RuntimeError(f"Gradle failed on {folder}")
+                  print(res.stdout[-3000:])
+                  print(res.stderr[-3000:])
+                  raise RuntimeError(f"Gradle build failed for {folder}")
               apks = glob.glob(os.path.join(adir, "app/build/outputs/apk/**/*.apk"), recursive=True)
               shutil.copy2(apks[0], os.path.join(out_apks, out_apk))
+              built += 1
+
+          if built == 0:
+              raise RuntimeError("SOURCE_BUNDLE.zip mein Android folders nahi mile!")
+          print("Built APKs:", os.listdir(out_apks))
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Suite-Android-APKs
+          name: Mail-Studio-Android-APKs
           path: out_apks/*.apk
+          if-no-files-found: error
 
-  publish-release:
-    needs: [build-windows-exes, build-android-apks]
+  publish-mail-release:
+    needs: [build-mail-exes, build-mail-apks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -128,9 +163,9 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: mail-suite-${{ github.run_number }}
-          name: "Ruby Mail + Instant Mail + 3-in-1 Baba Mail Studio (#${{ github.run_number }})"
+          name: "Ruby Mail Original + Emerald Mail + Mail Studio Suite (#${{ github.run_number }})"
           files: |
-            rel/Mail-Suite-Windows-EXEs/*.exe
-            rel/Mail-Suite-Android-APKs/*.apk
+            rel/Mail-Studio-Windows-EXEs/*.exe
+            rel/Mail-Studio-Android-APKs/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
