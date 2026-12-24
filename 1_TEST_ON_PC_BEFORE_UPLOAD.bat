@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Mail Studio Suite V3 (7 Apps: Ruby + Baba + Emerald + Studio + Admin + Clients)
+title Mail Studio Suite V4 (7 Apps: Baba Mail + Ruby + Emerald + Studio + Live Admin + Clients)
 color 0B
 
 set "PY_CMD="
@@ -29,15 +29,15 @@ exit /b 1
 
 :FOUND_PY
 echo ===========================================================================
-echo   MAIL STUDIO SUITE V3 - 7 APPS COMPLETE EDITION
+echo   MAIL STUDIO SUITE V4 - 7 APPS COMPLETE EDITION
 echo ===========================================================================
-echo   1. Ruby Mail (Personal Unlocked)
-echo   2. Baba Mail (Personal Unlocked - @downloaderbaba.com)
+echo   1. Baba Mail Standalone (Personal Unlocked - @downloaderbaba.com)
+echo   2. Ruby Mail (Personal Unlocked - .cfd)
 echo   3. Emerald Mail (Personal Unlocked)
 echo   4. Mail Studio All-in-One (Personal Unlocked)
-echo   5. Mail Admin Master (Auto-Cloud + Domain Picker + Pre-Loaded Packs)
-echo   6. Ruby Client (Auto-Unlock + Pre-Loaded / Daily / Unlimited)
-echo   7. Mail Client (Auto-Unlock + Pre-Loaded / Daily / Unlimited)
+echo   5. Mail Admin Master V4 (Live Auto-Cloud + 5000 Preload + 1-by-1 + Min/Hr/Day)
+echo   6. Ruby Client V4 (Verified/Tick + Separate Boxes + Live Remote Sync)
+echo   7. Mail Client V4 (Verified/Tick + Separate Boxes + Live Remote Sync)
 echo ===========================================================================
 set "CH=1"
 set /p CH="Select 1..7 (Default=1): "
@@ -53,12 +53,12 @@ if "%CH%"=="7" goto :RUN_7
 goto :RUN_1
 
 :RUN_1
-cd /d "%~dp0pc_personal_ruby_original"
+cd /d "%~dp0pc_personal_baba_mail"
 "%PY_CMD%" mail_app.py
 goto :END
 
 :RUN_2
-cd /d "%~dp0pc_personal_baba_mail"
+cd /d "%~dp0pc_personal_ruby_original"
 "%PY_CMD%" mail_app.py
 goto :END
 

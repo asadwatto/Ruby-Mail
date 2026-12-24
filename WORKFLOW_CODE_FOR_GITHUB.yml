@@ -1,4 +1,4 @@
-name: Build Mail Studio V3 Complete (7 EXEs + 7 APKs)
+name: Build Mail Studio V4 Complete (7 EXEs + 7 APKs)
 
 on:
   push:
@@ -9,14 +9,98 @@ permissions:
   contents: write
 
 jobs:
+  prepare-live-cloud:
+    runs-on: ubuntu-latest
+    outputs:
+      auto_cloud_url: ${{ steps.prov.outputs.auto_cloud_url }}
+    steps:
+      - name: Verify Firebase or Provision Shared 24/7 Live Auto-Cloud Vault
+        id: prov
+        shell: python
+        run: |
+          import json, os, urllib.request, urllib.error
+
+          fb_url = "https://mail-3ff4a-default-rtdb.firebaseio.com"
+          chosen = ""
+
+          def http_req(url, method="GET", payload=None, extra_headers=None):
+              hdrs = {
+                  "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36",
+                  "Accept": "application/json",
+              }
+              if extra_headers:
+                  hdrs.update(extra_headers)
+              data_bytes = None
+              if payload is not None:
+                  data_bytes = json.dumps(payload).encode("utf-8")
+                  hdrs["Content-Type"] = "application/json; charset=utf-8"
+              req = urllib.request.Request(url, data=data_bytes, headers=hdrs, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=12) as r:
+                      return r.status, r.read().decode("utf-8", errors="replace"), dict(r.headers)
+              except urllib.error.HTTPError as e:
+                  return e.code, "", {}
+              except Exception:
+                  return 0, "", {}
+
+          code_fb, _, _ = http_req(fb_url + "/asad_cloud.json", "GET")
+          print(f"Firebase status check: HTTP {code_fb}")
+          if code_fb == 200:
+              chosen = fb_url
+          else:
+              seed_doc = {"asad_cloud": {"clients": {}, "account_logs": {}, "requests": {}}}
+              # Primary zero-auth REST vault (no Cloudflare bot block)
+              c1, body1, _ = http_req(
+                  "https://api.restful-api.dev/objects",
+                  "POST",
+                  {"name": "HalwaMailCloudV4", "data": seed_doc}
+              )
+              if c1 in (200, 201) and body1:
+                  try:
+                      obj_id = json.loads(body1).get("id", "")
+                      if obj_id:
+                          cand = f"https://api.restful-api.dev/objects/{obj_id}"
+                          cg, _, _ = http_req(cand, "GET")
+                          cp, _, _ = http_req(cand, "PUT", {"name": "HalwaMailCloudV4", "data": seed_doc})
+                          if cg == 200 and cp == 200:
+                              chosen = cand
+                              print("Provisioned & verified live restful-api.dev vault:", chosen)
+                  except Exception as ex:
+                      print("restful-api parse error:", ex)
+
+              # Secondary fallback vault
+              if not chosen:
+                  c2, _, hdr2 = http_req("https://jsonblob.com/api/jsonBlob", "POST", seed_doc)
+                  if c2 in (200, 201):
+                      loc = hdr2.get("Location") or hdr2.get("location") or ""
+                      bid = hdr2.get("X-Jsonblob-Id") or hdr2.get("x-jsonblob-id") or ""
+                      cand2 = ""
+                      if loc:
+                          cand2 = loc if loc.startswith("http") else ("https://jsonblob.com" + loc)
+                          cand2 = cand2.replace("http://", "https://")
+                      elif bid:
+                          cand2 = f"https://jsonblob.com/api/jsonBlob/{bid}"
+                      if cand2:
+                          cg2, _, _ = http_req(cand2, "GET")
+                          cp2, _, _ = http_req(cand2, "PUT", seed_doc)
+                          if cg2 == 200 and cp2 == 200:
+                              chosen = cand2
+                              print("Provisioned & verified live jsonblob vault:", chosen)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_f:
+              out_f.write(f"auto_cloud_url={chosen}\n")
+
   build-mail-exes:
+    needs: [prepare-live-cloud]
     runs-on: windows-latest
+    env:
+      AUTO_CLOUD_URL: ${{ needs.prepare-live-cloud.outputs.auto_cloud_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build All 7 Mail Studio V3 EXEs
+      - name: Build All 7 Mail Studio V4 EXEs
         shell: python
         run: |
           import os, glob, shutil, zipfile, subprocess, sys
@@ -33,7 +117,8 @@ jobs:
                   extracted_bundle = True
           else:
               for z in sorted(glob.glob("**/*.zip", recursive=True)):
-                  if z.startswith("_w"): continue
+                  if z.startswith("_w"):
+                      continue
                   try:
                       with zipfile.ZipFile(z) as zf:
                           if any("pc_personal_baba_mail" in n for n in zf.namelist()):
@@ -42,6 +127,14 @@ jobs:
                               break
                   except Exception:
                       pass
+
+          auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
+          if auto_url.startswith("https://"):
+              for root_scan in ([work_root, "."] if extracted_bundle else ["."]):
+                  for pyf in glob.glob(os.path.join(root_scan, "**/enterprise_core.py"), recursive=True):
+                      txt = open(pyf, "r", encoding="utf-8").read()
+                      if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
+                          open(pyf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
 
           def find_pc_dir(folder_name):
               search_roots = [work_root, "."] if extracted_bundle else ["."]
@@ -54,13 +147,13 @@ jobs:
               return None
 
           targets = [
-              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "1_Ruby_Mail_V3_Unlocked"),
-              ("pc_personal_baba_mail", "mail_app.py", "client_ui.html", "2_Baba_Mail_V3_Unlocked"),
-              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "3_Emerald_Mail_V3_Unlocked"),
-              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "4_Mail_Studio_V3_Unlocked"),
-              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "5_Mail_Admin_Master_V3"),
-              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "6_Ruby_Client_V3"),
-              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "7_Mail_Client_V3"),
+              ("pc_personal_baba_mail", "mail_app.py", "client_ui.html", "1_Baba_Mail_Standalone_V4"),
+              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "2_Ruby_Mail_V4_Unlocked"),
+              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "3_Emerald_Mail_V4_Unlocked"),
+              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "4_Mail_Studio_V4_Unlocked"),
+              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "5_Mail_Admin_Master_V4"),
+              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "6_Ruby_Client_V4"),
+              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "7_Mail_Client_V4"),
           ]
           for folder, entry_py, ui_html, exe_name in targets:
               fdir = find_pc_dir(folder)
@@ -74,11 +167,14 @@ jobs:
               shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(out_exes, f"{exe_name}.exe"))
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V3-Windows-EXEs
+          name: Mail-Studio-V4-Windows-EXEs
           path: out_exes/*.exe
 
   build-mail-apks:
+    needs: [prepare-live-cloud]
     runs-on: ubuntu-latest
+    env:
+      AUTO_CLOUD_URL: ${{ needs.prepare-live-cloud.outputs.auto_cloud_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -88,7 +184,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build All 7 Mail Studio V3 Android APKs
+      - name: Build All 7 Mail Studio V4 Android APKs
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -110,7 +206,8 @@ jobs:
                   extracted_bundle = True
           else:
               for z in sorted(glob.glob("**/*.zip", recursive=True)):
-                  if z.startswith("_u"): continue
+                  if z.startswith("_u"):
+                      continue
                   try:
                       with zipfile.ZipFile(z) as zf:
                           if any("android_personal_baba_mail" in n for n in zf.namelist()):
@@ -119,6 +216,14 @@ jobs:
                               break
                   except Exception:
                       pass
+
+          auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
+          if auto_url.startswith("https://"):
+              for root_scan in ([work_root, "."] if extracted_bundle else ["."]):
+                  for jf in glob.glob(os.path.join(root_scan, "**/EnterpriseCloud.java"), recursive=True):
+                      txt = open(jf, "r", encoding="utf-8").read()
+                      if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
+                          open(jf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
 
           def find_dir(folder_name):
               search_roots = [work_root, "."] if extracted_bundle else ["."]
@@ -131,13 +236,13 @@ jobs:
               return None
 
           targets = [
-              ("android_personal_ruby_original", "1_Ruby_Mail_V3_Unlocked.apk"),
-              ("android_personal_baba_mail", "2_Baba_Mail_V3_Unlocked.apk"),
-              ("android_personal_emerald_mail", "3_Emerald_Mail_V3_Unlocked.apk"),
-              ("android_personal_mail_studio", "4_Mail_Studio_V3_Unlocked.apk"),
-              ("android_admin_mail_panel", "5_Mail_Admin_Master_V3.apk"),
-              ("android_client_ruby_mail", "6_Ruby_Client_V3.apk"),
-              ("android_client_mail_studio", "7_Mail_Client_V3.apk"),
+              ("android_personal_baba_mail", "1_Baba_Mail_Standalone_V4.apk"),
+              ("android_personal_ruby_original", "2_Ruby_Mail_V4_Unlocked.apk"),
+              ("android_personal_emerald_mail", "3_Emerald_Mail_V4_Unlocked.apk"),
+              ("android_personal_mail_studio", "4_Mail_Studio_V4_Unlocked.apk"),
+              ("android_admin_mail_panel", "5_Mail_Admin_Master_V4.apk"),
+              ("android_client_ruby_mail", "6_Ruby_Client_V4.apk"),
+              ("android_client_mail_studio", "7_Mail_Client_V4.apk"),
           ]
           for folder, out_apk in targets:
               adir = find_dir(folder)
@@ -153,7 +258,7 @@ jobs:
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V3-Android-APKs
+          name: Mail-Studio-V4-Android-APKs
           path: out_apks/*.apk
 
   publish-mail-release:
@@ -165,10 +270,10 @@ jobs:
           path: rel
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mail-suite-v3-${{ github.run_number }}
-          name: "Mail Studio V3 Complete (7 EXEs + 7 APKs) #${{ github.run_number }}"
+          tag_name: mail-suite-v4-${{ github.run_number }}
+          name: "Mail Studio V4 Complete (7 EXEs + 7 APKs - Baba Mail #1) #${{ github.run_number }}"
           files: |
-            rel/Mail-Studio-V3-Windows-EXEs/*.exe
-            rel/Mail-Studio-V3-Android-APKs/*.apk
+            rel/Mail-Studio-V4-Windows-EXEs/*.exe
+            rel/Mail-Studio-V4-Android-APKs/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
