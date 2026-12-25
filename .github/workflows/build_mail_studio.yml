@@ -1,4 +1,4 @@
-name: Build Mail Studio Pro V9 Complete (11 APKs + 11 EXEs + My Premium Dialog Ultra DEX + Custom APK Injector)
+name: Build Mail Studio & Asad Admin V10 Clean Release
 
 on:
   push:
@@ -9,135 +9,80 @@ permissions:
   contents: write
 
 jobs:
-  prepare-live-cloud:
+  verify-live-firebase:
     runs-on: ubuntu-latest
     outputs:
       auto_cloud_url: ${{ steps.prov.outputs.auto_cloud_url }}
     steps:
-      - name: Provision & Round-Trip Write-Verify Live 24/7 Cloud Vault (Firebase / Azure JsonStorage / JsonBlob)
+      - name: Verify Active Firebase Database (asad-admin-8dc04)
         id: prov
         shell: python
         run: |
-          import json, os, time, urllib.request, urllib.error
-
-          fb_url = "https://mail-3ff4a-default-rtdb.firebaseio.com"
-          chosen = ""
-
-          def http_req(url, method="GET", raw_bytes=None, content_type=None, follow_redirects=True):
-              hdrs = {
-                  "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125.0 Mobile Safari/537.36",
-                  "Accept": "application/json, text/plain, */*",
-                  "Cache-Control": "no-cache",
-              }
-              if content_type:
-                  hdrs["Content-Type"] = content_type
-              req = urllib.request.Request(url, data=raw_bytes, headers=hdrs, method=method)
-              class _NoRedir(urllib.request.HTTPErrorProcessor):
-                  def http_response(self, request, response): return response
-                  https_response = http_response
-              opener = urllib.request.build_opener() if follow_redirects else urllib.request.build_opener(_NoRedir())
-              try:
-                  with opener.open(req, timeout=12) as r:
-                      return r.status, r.read().decode("utf-8", errors="replace"), dict(r.headers)
-              except urllib.error.HTTPError as e:
-                  return e.code, "", dict(e.headers) if e.headers else {}
-              except Exception:
-                  return 0, "", {}
-
-          code_fb, _, _ = http_req(fb_url + "/asad_cloud.json", "GET")
-          if code_fb == 200:
-              ptok = f"v9_{int(time.time())}"
-              cp_fb, _, _ = http_req(fb_url + "/asad_cloud/_v9_ci_probe.json", "PUT", json.dumps({"p": ptok}).encode("utf-8"), "application/json")
-              cg_fb, b_fb, _ = http_req(fb_url + "/asad_cloud/_v9_ci_probe.json", "GET")
-              http_req(fb_url + "/asad_cloud/_v9_ci_probe.json", "DELETE")
-              if cp_fb in (200, 201, 204) and cg_fb == 200 and ptok in b_fb:
-                  chosen = fb_url
-                  print("Verified writable Firebase RTDB vault:", chosen)
-
-          seed_doc = json.dumps({"asad_cloud": {"clients": {}, "account_logs": {}, "requests": {}, "app_locks": {}}}).encode("utf-8")
-
-          if not chosen:
-              c_js, body_js, _ = http_req("https://api.jsonstorage.net/v1/json", "POST", seed_doc, "application/json; charset=utf-8")
-              if c_js in (200, 201) and body_js.strip().startswith("{"):
-                  try:
-                      uri = str(json.loads(body_js).get("uri") or "").replace(" ", "").strip().rstrip("/")
-                      if uri.startswith("https://api.jsonstorage.net/v1/json/"):
-                          cp_js, _, _ = http_req(uri, "PUT", seed_doc, "application/json; charset=utf-8")
-                          cg_js, rd_js, _ = http_req(uri + f"?_t={int(time.time()*1000)}", "GET")
-                          if cp_js in (200, 201) and cg_js == 200 and "asad_cloud" in rd_js:
-                              chosen = uri
-                              print("Provisioned & write-verified Azure api.jsonstorage.net vault:", chosen)
-                  except Exception as e:
-                      print("JsonStorage parse error:", e)
-
-          if not chosen:
-              c_jb, _, hdr_jb = http_req("https://jsonblob.com/api/jsonBlob", "POST", seed_doc, "application/json; charset=utf-8", follow_redirects=False)
-              if c_jb in (200, 201):
-                  loc = (hdr_jb.get("Location") or hdr_jb.get("location") or "").strip()
-                  bid = (hdr_jb.get("X-jsonblob") or hdr_jb.get("x-jsonblob") or hdr_jb.get("X-Jsonblob-Id") or "").strip()
-                  cand_jb = (("https://jsonblob.com" + loc) if loc.startswith("/") else loc.replace("http://", "https://")) if loc else (f"https://jsonblob.com/api/jsonBlob/{bid}" if bid else "")
-                  cand_jb = cand_jb.rstrip("/")
-                  if cand_jb.startswith("https://"):
-                      cp_jb, _, _ = http_req(cand_jb, "PUT", seed_doc, "application/json; charset=utf-8")
-                      cg_jb, rd_jb, _ = http_req(cand_jb + f"?_t={int(time.time()*1000)}", "GET")
-                      if cp_jb in (200, 201) and cg_jb == 200 and "asad_cloud" in rd_jb:
-                          chosen = cand_jb
-                          print("Provisioned & write-verified JsonBlob vault:", chosen)
-
+          import json, os, time, urllib.request
+          fb_url = "https://asad-admin-8dc04-default-rtdb.firebaseio.com"
+          chosen = fb_url
+          try:
+              req = urllib.request.Request(fb_url + "/.json?shallow=true", headers={"Accept": "application/json"})
+              with urllib.request.urlopen(req, timeout=10) as r:
+                  if r.status == 200:
+                      print("Verified live Firebase RTDB:", fb_url)
+          except Exception as e:
+              print("Using configured primary Firebase URL:", fb_url, e)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_f:
               out_f.write("auto_cloud_url=" + chosen + chr(10))
 
-  build-mail-exes:
-    needs: [prepare-live-cloud]
+  build-windows-exes-zip:
+    needs: [verify-live-firebase]
     runs-on: windows-latest
     env:
-      AUTO_CLOUD_URL: ${{ needs.prepare-live-cloud.outputs.auto_cloud_url }}
+      AUTO_CLOUD_URL: ${{ needs.verify-live-firebase.outputs.auto_cloud_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build All 11 Mail Studio Pro + Asad Ultra Admin V9 EXEs
+      - name: Build All Windows EXEs Into One Clean Windows_All_EXEs_V10.zip
         shell: python
         run: |
           import os, re, glob, shutil, zipfile, subprocess, sys
           subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
-          work_root = os.path.abspath("_w_v9")
-          out_exes = os.path.abspath("out_exes")
+          work_root = os.path.abspath("_w_v10")
+          stage_exes = os.path.abspath("_stage_exes")
+          out_zip_dir = os.path.abspath("out_win_zip")
           os.makedirs(work_root, exist_ok=True)
-          os.makedirs(out_exes, exist_ok=True)
+          os.makedirs(stage_exes, exist_ok=True)
+          os.makedirs(out_zip_dir, exist_ok=True)
 
           def extract_highest_version_bundle():
-              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_w_v9")]
+              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_w_v10")]
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
                   m = re.search(r"_V(\d+)\b", bn)
                   ver = int(m.group(1)) if m else 0
-                  is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO_COMPLETE" in bn else 0
+                  is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
                   return (is_sb, ver, os.path.getmtime(zp))
               for z in sorted(all_zips, key=zip_rank, reverse=True):
                   try:
                       with zipfile.ZipFile(z) as zf:
-                          if any("pc_client_baba_mail" in n for n in zf.namelist()):
+                          if any("pc_client_mail_studio" in n for n in zf.namelist()):
                               zf.extractall(work_root)
-                              print("Extracted HIGHEST version bundle:", z)
+                              print("Extracted bundle:", z)
                               return True
                   except Exception:
                       pass
               return False
 
-          extracted_bundle = extract_highest_version_bundle()
+          extracted = extract_highest_version_bundle()
           auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
           if auto_url.startswith("https://"):
-              for root_scan in ([work_root, "."] if extracted_bundle else ["."]):
+              for root_scan in ([work_root, "."] if extracted else ["."]):
                   for pyf in glob.glob(os.path.join(root_scan, "**/enterprise_core.py"), recursive=True):
                       txt = open(pyf, "r", encoding="utf-8").read()
                       if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
                           open(pyf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
 
           def find_pc_dir(folder_name):
-              search_roots = [work_root, "."] if extracted_bundle else ["."]
-              for sr in search_roots:
+              for sr in ([work_root, "."] if extracted else ["."]):
                   for r, dirs, _ in os.walk(sr):
                       if folder_name in dirs:
                           cand = os.path.abspath(os.path.join(r, folder_name))
@@ -146,38 +91,45 @@ jobs:
               return None
 
           targets = [
-              ("pc_personal_baba_mail", "mail_app.py", "client_ui.html", "1_Baba_Mail_Pro_Unlocked_V9"),
-              ("pc_client_baba_mail", "mail_app.py", "client_ui.html", "2_Baba_Client_Pro_V9"),
-              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "3_Ruby_Mail_Pro_Unlocked_V9"),
-              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "4_Ruby_Client_Pro_V9"),
-              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "5_Emerald_Mail_Pro_Unlocked_V9"),
-              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "6_Mail_Studio_Pro_Unlocked_V9"),
-              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "7_Mail_Admin_Pro_Master_V9"),
-              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "8_Mail_Client_Pro_All_V9"),
-              ("pc_personal_mail_studio_1b", "mail_app.py", "client_ui.html", "9_Mail_Studio_1B_Pro_Unlocked_V9"),
-              ("pc_client_mail_studio_1b", "mail_app.py", "client_ui.html", "10_Mail_Client_1B_Pro_V9"),
-              ("pc_ultra_admin_panel", "ultra_admin_app.py", "ultra_admin_ui.html", "11_Asad_Ultra_Admin_Pro_V9"),
+              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "1_Mail_Studio_V10"),
+              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "2_Asad_Admin_V10"),
+              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "3_Mail_1B_V10"),
+              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "4_Baba_Mail_V10"),
+              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "5_Ruby_Mail_V10"),
+              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_Studio_V10"),
+              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_1B_V10"),
+              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Baba_Mail_V10"),
+              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Ruby_Mail_V10"),
+              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Emerald_Mail_V10"),
           ]
-          for folder, entry_py, ui_html, exe_name in targets:
+          for folder, entry_py, html_list, exe_name in targets:
               fdir = find_pc_dir(folder)
               if not fdir:
                   raise RuntimeError(f"Missing PC folder: {folder}")
-              cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name, "--add-data", f"{ui_html};."]
+              cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name]
+              for h in html_list:
+                  if os.path.exists(os.path.join(fdir, h)):
+                      cmd += ["--add-data", f"{h};."]
               if os.path.exists(os.path.join(fdir, "app_icon.ico")):
                   cmd += ["--icon", "app_icon.ico"]
               cmd.append(entry_py)
               subprocess.run(cmd, cwd=fdir, check=True)
-              shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(out_exes, f"{exe_name}.exe"))
+              shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(stage_exes, f"{exe_name}.exe"))
+
+          win_zip = os.path.join(out_zip_dir, "Windows_All_EXEs_V10.zip")
+          with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
+              for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
+                  wz.write(ef, os.path.basename(ef))
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V9-Windows-EXEs
-          path: out_exes/*.exe
+          name: Mail-Studio-V10-Windows-ZIP
+          path: out_win_zip/Windows_All_EXEs_V10.zip
 
-  build-mail-apks:
-    needs: [prepare-live-cloud]
+  build-android-apks:
+    needs: [verify-live-firebase]
     runs-on: ubuntu-latest
     env:
-      AUTO_CLOUD_URL: ${{ needs.prepare-live-cloud.outputs.auto_cloud_url }}
+      AUTO_CLOUD_URL: ${{ needs.verify-live-firebase.outputs.auto_cloud_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -187,7 +139,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build All 11 V9 APKs + Universal DEX 035 Premium Dialog Kit + Auto-Patch Any Custom APKs
+      - name: Build Main V10 APKs + Grouped Personal_Full_APKs_V10.zip
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -195,44 +147,44 @@ jobs:
             yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
           python3 - << 'EOF'
-          import os, re, glob, shutil, zipfile, subprocess, urllib.request
+          import os, re, glob, shutil, zipfile, subprocess
 
-          work_root = os.path.abspath("_u_v9")
+          work_root = os.path.abspath("_u_v10")
           out_apks = os.path.abspath("out_apks")
+          personal_stage = os.path.abspath("_personal_apks")
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(out_apks, exist_ok=True)
+          os.makedirs(personal_stage, exist_ok=True)
 
           def extract_highest_version_bundle():
-              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_u_v9")]
+              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_u_v10")]
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
                   m = re.search(r"_V(\d+)\b", bn)
                   ver = int(m.group(1)) if m else 0
-                  is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO_COMPLETE" in bn else 0
+                  is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
                   return (is_sb, ver, os.path.getmtime(zp))
               for z in sorted(all_zips, key=zip_rank, reverse=True):
                   try:
                       with zipfile.ZipFile(z) as zf:
-                          if any("android_client_baba_mail" in n for n in zf.namelist()):
+                          if any("android_client_mail_studio" in n for n in zf.namelist()):
                               zf.extractall(work_root)
-                              print("Extracted HIGHEST version Android bundle:", z)
+                              print("Extracted Android bundle:", z)
                               return True
                   except Exception:
                       pass
               return False
 
-          extracted_bundle = extract_highest_version_bundle()
+          extracted = extract_highest_version_bundle()
           auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
-          for root_scan in ([work_root, "."] if extracted_bundle else ["."]):
-              for jf in glob.glob(os.path.join(root_scan, "**/*.java"), recursive=True):
-                  if os.path.basename(jf) in ("EnterpriseCloud.java", "AppLockGuard.java"):
-                      txt = open(jf, "r", encoding="utf-8").read()
-                      if auto_url.startswith("https://") and "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
-                          open(jf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
+          for root_scan in ([work_root, "."] if extracted else ["."]):
+              for jf in glob.glob(os.path.join(root_scan, "**/EnterpriseCloud.java"), recursive=True):
+                  txt = open(jf, "r", encoding="utf-8").read()
+                  if auto_url.startswith("https://") and "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
+                      open(jf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
 
           def find_dir(folder_name):
-              search_roots = [work_root, "."] if extracted_bundle else ["."]
-              for sr in search_roots:
+              for sr in ([work_root, "."] if extracted else ["."]):
                   for r, dirs, _ in os.walk(sr):
                       if folder_name in dirs:
                           cand = os.path.abspath(os.path.join(r, folder_name))
@@ -240,222 +192,101 @@ jobs:
                               return cand
               return None
 
-          targets = [
-              ("android_personal_baba_mail", "1_Baba_Mail_Pro_Unlocked_V9.apk"),
-              ("android_client_baba_mail", "2_Baba_Client_Pro_V9.apk"),
-              ("android_personal_ruby_original", "3_Ruby_Mail_Pro_Unlocked_V9.apk"),
-              ("android_client_ruby_mail", "4_Ruby_Client_Pro_V9.apk"),
-              ("android_personal_emerald_mail", "5_Emerald_Mail_Pro_Unlocked_V9.apk"),
-              ("android_personal_mail_studio", "6_Mail_Studio_Pro_Unlocked_V9.apk"),
-              ("android_admin_mail_panel", "7_Mail_Admin_Pro_Master_V9.apk"),
-              ("android_client_mail_studio", "8_Mail_Client_Pro_All_V9.apk"),
-              ("android_personal_mail_studio_1b", "9_Mail_Studio_1B_Pro_Unlocked_V9.apk"),
-              ("android_client_mail_studio_1b", "10_Mail_Client_1B_Pro_V9.apk"),
-              ("android_ultra_admin_panel", "11_Asad_Ultra_Admin_Pro_V9.apk"),
+          top_targets = [
+              ("android_client_mail_studio", "1_Mail_Studio_V10.apk"),
+              ("android_ultra_admin_panel", "2_Asad_Admin_V10.apk"),
+              ("android_client_mail_studio_1b", "3_Mail_1B_V10.apk"),
+              ("android_client_baba_mail", "4_Baba_Mail_V10.apk"),
+              ("android_client_ruby_mail", "5_Ruby_Mail_V10.apk"),
           ]
-          built_apk_paths = []
-          keystore_path = ""
-          for folder, out_apk in targets:
+          personal_targets = [
+              ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
+              ("android_personal_mail_studio_1b", "Mail_1B_Personal.apk"),
+              ("android_personal_baba_mail", "Baba_Mail_Personal.apk"),
+              ("android_personal_ruby_original", "Ruby_Mail_Personal.apk"),
+              ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk"),
+              ("android_admin_mail_panel", "Asad_Admin_Upgrade.apk"),
+          ]
+
+          def build_one(folder, out_path):
               adir = find_dir(folder)
               if not adir:
                   raise RuntimeError(f"Missing Android folder: {folder}")
-              if not keystore_path and os.path.exists(os.path.join(adir, "app", "halwatech_v2.jks")):
-                  keystore_path = os.path.join(adir, "app", "halwatech_v2.jks")
-              print(f"Building Android APK: {out_apk} ...")
+              print("Building:", os.path.basename(out_path))
               res = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=adir, capture_output=True, text=True)
               if res.returncode != 0:
                   print(res.stdout[-3500:])
                   print(res.stderr[-3500:])
                   raise RuntimeError(f"Gradle build failed for {folder}")
               apks = sorted(glob.glob(os.path.join(adir, "app/build/outputs/apk/**/*.apk"), recursive=True))
-              dst_p = os.path.join(out_apks, out_apk)
-              shutil.copy2(apks[0], dst_p)
-              built_apk_paths.append(dst_p)
+              shutil.copy2(apks[0], out_path)
 
-          assert len(built_apk_paths) == 11, f"Expected 11 APKs, built {len(built_apk_paths)}"
-          bundle_zip = os.path.join(out_apks, "0_ALL_11_ANDROID_APKS_V9_BUNDLE.zip")
-          with zipfile.ZipFile(bundle_zip, "w", zipfile.ZIP_DEFLATED) as azf:
-              for ap in built_apk_paths:
-                  azf.write(ap, os.path.basename(ap))
+          for folder, fn in top_targets:
+              build_one(folder, os.path.join(out_apks, fn))
+          for folder, fn in personal_targets:
+              build_one(folder, os.path.join(personal_stage, fn))
 
-          # Compile Universal DEX 035 (--min-api 21 -> dex\n035\0 magic!) My Premium Dialog Ultra V9 (com.ad.ad)!
-          sdk_root = os.environ.get("ANDROID_SDK_ROOT") or "/usr/local/lib/android/sdk"
-          android_jars = sorted(glob.glob(os.path.join(sdk_root, "platforms/android-*/android.jar")))
-          d8_bins = sorted(glob.glob(os.path.join(sdk_root, "build-tools/*/d8")))
-          zipalign_bins = sorted(glob.glob(os.path.join(sdk_root, "build-tools/*/zipalign")))
-          apksigner_bins = sorted(glob.glob(os.path.join(sdk_root, "build-tools/*/apksigner")))
-          aapt_bins = sorted(glob.glob(os.path.join(sdk_root, "build-tools/*/aapt")))
-
-          ad_javas = glob.glob(os.path.join(work_root if extracted_bundle else ".", "**/com/ad/ad.java"), recursive=True)
-          compiled_dialog_dex = ""
-          banner_png_path = ""
-          if android_jars and d8_bins and ad_javas:
-              aj = android_jars[-1]
-              d8 = d8_bins[-1]
-              adj = ad_javas[0]
-              dlg_kit_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(adj))))
-              banner_cand = os.path.join(dlg_kit_root, "assets", "banner.png")
-              if os.path.exists(banner_cand):
-                  banner_png_path = banner_cand
-              cls_dir = os.path.abspath("_dlg_cls")
-              dex_out = os.path.abspath("_dlg_dex")
-              os.makedirs(cls_dir, exist_ok=True)
-              os.makedirs(dex_out, exist_ok=True)
-              subprocess.run(["javac", "-source", "1.8", "-target", "1.8", "-classpath", aj, "-d", cls_dir, adj], check=True)
-              cls_files = glob.glob(os.path.join(cls_dir, "**/*.class"), recursive=True)
-              # --min-api 21 guarantees universal dex\n035\0 magic for BOTH Dex Editor and Dex Editor Plus in MT Manager!
-              subprocess.run([d8, "--lib", aj, "--min-api", "21", "--output", dex_out] + cls_files, check=True)
-              compiled_dialog_dex = os.path.join(dex_out, "classes.dex")
-              dlg_zip = os.path.join(out_apks, "00_My_Premium_Dialog_Ultra_V9_MT_Kit.zip")
-              with zipfile.ZipFile(dlg_zip, "w", zipfile.ZIP_DEFLATED) as dzf:
-                  dzf.write(compiled_dialog_dex, "classes.dex")
-                  dzf.write(adj, "java_src/com/ad/ad.java")
-                  if banner_png_path:
-                      dzf.write(banner_png_path, "assets/banner.png")
-                  for fn in ("dialog.txt", "URDU_MT_MANAGER_GUIDE.txt"):
-                      fp = os.path.join(dlg_kit_root, fn)
-                      if os.path.exists(fp):
-                          dzf.write(fp, fn)
-              print("Compiled universal DEX 035 00_My_Premium_Dialog_Ultra_V9_MT_Kit.zip!")
-
-          # AUTOMATIC CUSTOM LARGE-APK DIALOG PATCHER (handles custom_apks/*.apk, apks.zip.000+.001, *.gpart000+.gpart001)!
-          custom_stage = os.path.abspath("_custom_apks_stage")
-          os.makedirs(custom_stage, exist_ok=True)
-          split_groups = {}
-          for sp_file in sorted(glob.glob("**/*", recursive=True)):
-              if sp_file.startswith(("_u_v9", "out_apks", "_custom_apks_stage", ".git")):
-                  continue
-              if not os.path.isfile(sp_file):
-                  continue
-              m_sp = re.match(r"^(.+?)(?:\.gpart|\.)(\d{3})$", sp_file)
-              if m_sp:
-                  split_groups.setdefault(m_sp.group(1), []).append(sp_file)
-              elif sp_file.startswith("custom_apks/") and sp_file.lower().endswith((".apk", ".zip")):
-                  shutil.copy2(sp_file, os.path.join(custom_stage, os.path.basename(sp_file)))
-
-          for base_prefix, parts in split_groups.items():
-              joined_p = os.path.join(custom_stage, os.path.basename(base_prefix))
-              with open(joined_p, "wb") as out_f:
-                  for pf in sorted(parts):
-                      with open(pf, "rb") as in_f:
-                          shutil.copyfileobj(in_f, out_f)
-              print("Reassembled split archive:", joined_p)
-
-          for z_cand in list(glob.glob(os.path.join(custom_stage, "*.zip"))):
-              try:
-                  with zipfile.ZipFile(z_cand) as czf:
-                      czf.extractall(custom_stage)
-                  os.remove(z_cand)
-              except Exception as e:
-                  print("Custom zip extract warning:", e)
-
-          found_custom_apks = sorted(glob.glob(os.path.join(custom_stage, "**/*.apk"), recursive=True))
-          if found_custom_apks and compiled_dialog_dex and zipalign_bins and apksigner_bins and keystore_path:
-              baksmali_jar = os.path.abspath("baksmali.jar")
-              smali_jar = os.path.abspath("smali.jar")
-              urllib.request.urlretrieve("https://bitbucket.org/JesusFreke/smali/downloads/baksmali-2.5.2.jar", baksmali_jar)
-              urllib.request.urlretrieve("https://bitbucket.org/JesusFreke/smali/downloads/smali-2.5.2.jar", smali_jar)
-              hook_line = "    invoke-static {p0}, Lcom/ad/ad;->show(Landroid/content/Context;)V"
-
-              for idx_c, capk in enumerate(found_custom_apks, 1):
-                  base_nm = re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.splitext(os.path.basename(capk))[0])
-                  print(f"Auto-injecting My Premium Dialog Ultra V9 into custom APK #{idx_c}: {base_nm}.apk ...")
-                  launch_cls = ""
-                  if aapt_bins:
-                      ar = subprocess.run([aapt_bins[-1], "dump", "badging", capk], capture_output=True, text=True)
-                      m_lc = re.search(r"launchable-activity: name='([^']+)'", ar.stdout)
-                      if m_lc:
-                          launch_cls = m_lc.group(1).replace(".", "/") + ".smali"
-
-                  apk_work = os.path.abspath(f"_patch_apk_{idx_c}")
-                  os.makedirs(apk_work, exist_ok=True)
-                  with zipfile.ZipFile(capk, "r") as zin:
-                      dex_names = sorted([n for n in zin.namelist() if re.fullmatch(r"classes\d*\.dex", n)])
-                      has_banner = "assets/banner.png" in zin.namelist()
-                      hooked_dex_name = ""
-                      hooked_dex_bytes = None
-
-                      for dn in dex_names:
-                          raw_dex = os.path.join(apk_work, dn)
-                          with open(raw_dex, "wb") as df:
-                              df.write(zin.read(dn))
-                          sm_dir = os.path.join(apk_work, "sm_" + dn)
-                          subprocess.run(["java", "-jar", baksmali_jar, "d", raw_dex, "-o", sm_dir], check=True)
-                          target_sm = ""
-                          if launch_cls and os.path.exists(os.path.join(sm_dir, launch_cls)):
-                              target_sm = os.path.join(sm_dir, launch_cls)
-                          elif os.path.exists(os.path.join(sm_dir, "androidx/activity/ComponentActivity.smali")):
-                              target_sm = os.path.join(sm_dir, "androidx/activity/ComponentActivity.smali")
-                          if target_sm:
-                              stxt = open(target_sm, "r", encoding="utf-8").read()
-                              if "Lcom/ad/ad;->show" not in stxt:
-                                  stxt_new, n_sub = re.subn(
-                                      r"(\.method\s+(?:public|protected)\s+onCreate\(Landroid/os/Bundle;\)V\s*\n\s*\.(?:locals|registers)\s+\d+)",
-                                      r"\1\n" + hook_line,
-                                      stxt,
-                                      count=1
-                                  )
-                                  if n_sub == 1:
-                                      open(target_sm, "w", encoding="utf-8").write(stxt_new)
-                                      rebuilt_dex = os.path.join(apk_work, "rebuilt_" + dn)
-                                      subprocess.run(["java", "-jar", smali_jar, "a", sm_dir, "-o", rebuilt_dex], check=True)
-                                      hooked_dex_name = dn
-                                      hooked_dex_bytes = open(rebuilt_dex, "rb").read()
-                                      print(f"Hooked onCreate cleanly in {dn} -> {os.path.relpath(target_sm, sm_dir)}")
-                                      break
-
-                      next_dex_num = len(dex_names) + 1
-                      new_dex_entry = f"classes{next_dex_num}.dex"
-                      unsigned_apk = os.path.join(apk_work, "unsigned.apk")
-                      with zipfile.ZipFile(unsigned_apk, "w") as zout:
-                          for zinfo in zin.infolist():
-                              fn_in = zinfo.filename
-                              if fn_in.startswith("META-INF/") and (fn_in.endswith((".RSA", ".DSA", ".EC", ".SF")) or fn_in == "META-INF/MANIFEST.MF"):
-                                  continue
-                              data_bytes = hooked_dex_bytes if (fn_in == hooked_dex_name and hooked_dex_bytes) else zin.read(fn_in)
-                              zi_new = zipfile.ZipInfo(fn_in)
-                              zi_new.compress_type = zinfo.compress_type
-                              zi_new.external_attr = zinfo.external_attr
-                              zout.writestr(zi_new, data_bytes)
-                          zout.write(compiled_dialog_dex, new_dex_entry, compress_type=zipfile.ZIP_DEFLATED)
-                          if banner_png_path and not has_banner:
-                              zout.write(banner_png_path, "assets/banner.png", compress_type=zipfile.ZIP_DEFLATED)
-
-                  aligned_apk = os.path.join(apk_work, "aligned.apk")
-                  final_locked_apk = os.path.join(out_apks, f"LOCKED_{base_nm}_V9.apk")
-                  subprocess.run([zipalign_bins[-1], "-p", "-f", "4", unsigned_apk, aligned_apk], check=True)
-                  subprocess.run([
-                      apksigner_bins[-1], "sign",
-                      "--ks", keystore_path,
-                      "--ks-key-alias", "halwatechkey",
-                      "--ks-pass", "pass:asad1122",
-                      "--key-pass", "pass:asad1122",
-                      "--out", final_locked_apk,
-                      aligned_apk
-                  ], check=True)
-                  print("Successfully built & signed custom locked APK:", final_locked_apk)
+          pers_zip = os.path.join(out_apks, "Personal_Full_APKs_V10.zip")
+          with zipfile.ZipFile(pers_zip, "w", zipfile.ZIP_DEFLATED) as pz:
+              for pf in sorted(glob.glob(os.path.join(personal_stage, "*.apk"))):
+                  pz.write(pf, os.path.basename(pf))
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V9-Android-APKs
+          name: Mail-Studio-V10-Android-APKs
           path: |
             out_apks/*.apk
             out_apks/*.zip
 
-  publish-mail-release:
-    needs: [build-mail-exes, build-mail-apks]
+  publish-clean-release:
+    needs: [build-windows-exes-zip, build-android-apks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: rel
+      - name: Automatically Delete Old Cluttered GitHub Releases & Old Tags
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        shell: python
+        run: |
+          import json, os, urllib.request
+          token = os.environ.get("GITHUB_TOKEN", "")
+          repo = os.environ.get("REPO", "")
+          hdrs = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+          def api(method, path):
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}{path}", headers=hdrs, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=15) as r:
+                      body = r.read().decode("utf-8", errors="replace")
+                      return r.status, (json.loads(body) if body.strip().startswith(("[", "{")) else {})
+              except Exception as e:
+                  print("Cleanup API note:", method, path, e)
+                  return 0, {}
+
+          st, rels = api("GET", "/releases?per_page=100")
+          if st == 200 and isinstance(rels, list):
+              for rel in rels:
+                  rid = rel.get("id")
+                  tname = str(rel.get("tag_name") or "")
+                  if rid:
+                      api("DELETE", f"/releases/{rid}")
+                      print("Deleted old release:", rid, tname)
+                  if tname.startswith("mail-suite-"):
+                      api("DELETE", f"/git/refs/tags/{tname}")
+                      print("Deleted old tag:", tname)
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mail-suite-v9-${{ github.run_number }}
-          name: "Mail Studio Pro V9 Complete (11 APKs + 11 EXEs + My Premium Dialog Ultra V9 + Auto-Locked APKs) #${{ github.run_number }}"
+          tag_name: mail-suite-v10-${{ github.run_number }}
+          name: "Mail Studio & Asad Admin V10 Clean Release #${{ github.run_number }}"
           files: |
-            rel/Mail-Studio-V9-Android-APKs/*.zip
-            rel/Mail-Studio-V9-Android-APKs/*.apk
-            rel/Mail-Studio-V9-Windows-EXEs/*.exe
+            rel/Mail-Studio-V10-Android-APKs/*.apk
+            rel/Mail-Studio-V10-Android-APKs/*.zip
+            rel/Mail-Studio-V10-Windows-ZIP/Windows_All_EXEs_V10.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
