@@ -25,6 +25,6 @@ pause
 exit /b 0
 
 :NO_GIT
-echo [ERROR] Please install Git for Windows first, or upload SOURCE_BUNDLE_V6.zip + build_mail_studio.yml on GitHub Web!
+echo [ERROR] Please install Git for Windows first, or upload SOURCE_BUNDLE_V7.zip + build_mail_studio.yml on GitHub Web!
 pause
 exit /b 1

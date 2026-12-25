@@ -37,11 +37,13 @@ echo   3. Ruby Mail Pro V6 (Personal Unlocked - .cfd)
 echo   4. Ruby Client Pro V6 (Client License-Locked - .cfd ONLY)
 echo   5. Emerald Mail Pro V6 (Personal Unlocked)
 echo   6. Mail Studio Pro V6 (Personal All-in-One Unlocked)
-echo   7. Mail Admin Pro Master V6 (Verified Writable KVdb + Prev/Next Toggle + CSV)
-echo   8. Mail Client Pro All V6 (OLED + Resizable Slim/Strip Float + 1x/2x Counter)
+echo   7. Mail Admin Pro Master V7 (Verified KVdb + 1B Mode Toggle + Prev/Next + CSV)
+echo   8. Mail Client Pro All V7 (OLED + Resizable Slim/Strip Float + 1x/2x Counter)
+echo   9. Mail Studio 1B Pro Unlocked V7 (Personal + 1B Before/Current Redeem System ON!)
+echo   10. Mail Client 1B Pro V7 (Client Locked + 1B Before/Current Redeem System ON!)
 echo ===========================================================================
-set "CH=1"
-set /p CH="Select 1..8 (Default=1): "
+set "CH=9"
+set /p CH="Select 1..10 (Default=9): "
 
 "%PY_CMD%" -m pip install flask requests pywebview --quiet
 
@@ -52,6 +54,8 @@ if "%CH%"=="5" goto :RUN_5
 if "%CH%"=="6" goto :RUN_6
 if "%CH%"=="7" goto :RUN_7
 if "%CH%"=="8" goto :RUN_8
+if "%CH%"=="9" goto :RUN_9
+if "%CH%"=="10" goto :RUN_10
 goto :RUN_1
 
 :RUN_1
@@ -91,6 +95,16 @@ goto :END
 
 :RUN_8
 cd /d "%~dp0pc_client_mail_studio"
+"%PY_CMD%" mail_app.py
+goto :END
+
+:RUN_9
+cd /d "%~dp0pc_personal_mail_studio_1b"
+"%PY_CMD%" mail_app.py
+goto :END
+
+:RUN_10
+cd /d "%~dp0pc_client_mail_studio_1b"
 "%PY_CMD%" mail_app.py
 goto :END
 
