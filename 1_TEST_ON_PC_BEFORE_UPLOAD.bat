@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Mail Studio Suite V5 (8 Apps: Baba Mail + Baba Client + Ruby + Ruby Client + Emerald + Studio + Admin + Mail Client)
+title Mail Studio Pro Suite V6 (8 OLED Pro Apps: Baba Mail Pro + Baba Client Pro + Ruby Pro + Ruby Client Pro + Emerald Pro + Studio Pro + Admin Pro + Mail Client Pro)
 color 0B
 
 set "PY_CMD="
@@ -29,16 +29,16 @@ exit /b 1
 
 :FOUND_PY
 echo ===========================================================================
-echo   MAIL STUDIO SUITE V5 - 8 APPS COMPLETE EDITION
+echo   MAIL STUDIO PRO SUITE V6 - PURE BLACK OLED 8-APP COMPLETE EDITION
 echo ===========================================================================
-echo   1. Baba Mail Unlocked V5 (Personal - @downloaderbaba.com)
-echo   2. Baba Client V5 (Client License-Locked - @downloaderbaba.com ONLY)
-echo   3. Ruby Mail Unlocked V5 (Personal - .cfd)
-echo   4. Ruby Client V5 (Client License-Locked - .cfd ONLY)
-echo   5. Emerald Mail Unlocked V5 (Personal)
-echo   6. Mail Studio Unlocked V5 (Personal All-in-One)
-echo   7. Mail Admin Master V5 (KVdb Live Cloud + Separate Counts + All Clients CSV)
-echo   8. Mail Client All V5 (Separate Ruby/Baba + Move to Block + Jump #200)
+echo   1. Baba Mail Pro V6 (Personal Unlocked - @downloaderbaba.com)
+echo   2. Baba Client Pro V6 (Client License-Locked - @downloaderbaba.com ONLY)
+echo   3. Ruby Mail Pro V6 (Personal Unlocked - .cfd)
+echo   4. Ruby Client Pro V6 (Client License-Locked - .cfd ONLY)
+echo   5. Emerald Mail Pro V6 (Personal Unlocked)
+echo   6. Mail Studio Pro V6 (Personal All-in-One Unlocked)
+echo   7. Mail Admin Pro Master V6 (Verified Writable KVdb + Prev/Next Toggle + CSV)
+echo   8. Mail Client Pro All V6 (OLED + Resizable Slim/Strip Float + 1x/2x Counter)
 echo ===========================================================================
 set "CH=1"
 set /p CH="Select 1..8 (Default=1): "
