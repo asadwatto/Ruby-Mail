@@ -1,4 +1,4 @@
-name: Build Mail Studio V5 Complete (8 EXEs + 8 APKs)
+name: Build Mail Studio Pro V6 Complete (8 EXEs + 8 APKs)
 
 on:
   push:
@@ -14,14 +14,25 @@ jobs:
     outputs:
       auto_cloud_url: ${{ steps.prov.outputs.auto_cloud_url }}
     steps:
-      - name: Verify Firebase or Provision High-Quota 24/7 KVdb Live Auto-Cloud Vault
+      - name: Provision & Round-Trip Write-Verify High-Quota 24/7 KVdb Live Auto-Cloud Vault
         id: prov
         shell: python
         run: |
-          import json, os, re, urllib.request, urllib.error
+          import json, os, re, time, urllib.request, urllib.error
 
           fb_url = "https://mail-3ff4a-default-rtdb.firebaseio.com"
           chosen = ""
+
+          class PreserveMethodRedirectHandler(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return urllib.request.Request(
+                      newurl,
+                      data=req.data,
+                      headers=dict(req.header_items()),
+                      method=req.get_method()
+                  )
+
+          opener = urllib.request.build_opener(PreserveMethodRedirectHandler())
 
           def http_req(url, method="GET", raw_bytes=None, content_type=None):
               hdrs = {
@@ -32,59 +43,56 @@ jobs:
                   hdrs["Content-Type"] = content_type
               req = urllib.request.Request(url, data=raw_bytes, headers=hdrs, method=method)
               try:
-                  with urllib.request.urlopen(req, timeout=14) as r:
+                  with opener.open(req, timeout=15) as r:
                       return r.status, r.read().decode("utf-8", errors="replace"), dict(r.headers)
               except urllib.error.HTTPError as e:
                   return e.code, "", {}
               except Exception:
                   return 0, "", {}
 
+          # 1. Check Firebase ONLY if both GET and PUT+READBACK succeed
           code_fb, _, _ = http_req(fb_url + "/asad_cloud.json", "GET")
-          print(f"Firebase status check: HTTP {code_fb}")
+          print(f"Firebase GET status check: HTTP {code_fb}")
           if code_fb == 200:
-              chosen = fb_url
-          else:
-              # Primary High-Quota Zero-Auth Vault: KVdb.io (1,000 requests/hour/IP = 24,000/day!)
-              c_kv, body_kv, _ = http_req(
-                  "https://kvdb.io",
-                  "POST",
-                  b"email=asadwatto6023%40gmail.com",
-                  "application/x-www-form-urlencoded"
+              probe_tok = f"v6_{int(time.time())}"
+              cp_fb, _, _ = http_req(
+                  fb_url + "/asad_cloud/_v6_ci_probe.json",
+                  "PUT",
+                  json.dumps({"p": probe_tok}).encode("utf-8"),
+                  "application/json"
               )
-              bucket_id = (body_kv or "").strip()
-              if c_kv in (200, 201) and re.match(r"^[A-Za-z0-9]{14,34}$", bucket_id):
-                  cand = f"https://kvdb.io/{bucket_id}"
-                  cp, _, _ = http_req(
-                      cand + "/_v5_ping?ttl=604800",
-                      "POST",
-                      b'{"v":5}',
-                      "application/json; charset=utf-8"
-                  )
-                  cg, list_body, _ = http_req(cand + "/?values=true&format=json", "GET")
-                  http_req(cand + "/_v5_ping", "DELETE")
-                  if cp in (200, 201) and cg == 200 and list_body.strip().startswith("["):
-                      chosen = cand
-                      print("Provisioned & verified high-quota KVdb.io live vault:", chosen)
+              cg_fb, body_fb, _ = http_req(fb_url + "/asad_cloud/_v6_ci_probe.json", "GET")
+              http_req(fb_url + "/asad_cloud/_v6_ci_probe.json", "DELETE")
+              if cp_fb in (200, 201, 204) and cg_fb == 200 and probe_tok in body_fb:
+                  chosen = fb_url
+                  print("Verified writable Firebase vault:", chosen)
 
-              # Secondary Fallback Vault: JsonBlob (NEVER restful-api.dev 50/day!)
-              if not chosen:
-                  seed_doc = json.dumps({"asad_cloud": {"clients": {}, "account_logs": {}, "requests": {}}}).encode("utf-8")
-                  c2, _, hdr2 = http_req("https://jsonblob.com/api/jsonBlob", "POST", seed_doc, "application/json; charset=utf-8")
-                  if c2 in (200, 201):
-                      loc = hdr2.get("Location") or hdr2.get("location") or ""
-                      bid = hdr2.get("X-Jsonblob-Id") or hdr2.get("x-jsonblob-id") or ""
-                      cand2 = ""
-                      if loc:
-                          cand2 = loc if loc.startswith("http") else ("https://jsonblob.com" + loc)
-                          cand2 = cand2.replace("http://", "https://")
-                      elif bid:
-                          cand2 = f"https://jsonblob.com/api/jsonBlob/{bid}"
-                      if cand2:
-                          cg2, _, _ = http_req(cand2, "GET")
-                          cp2, _, _ = http_req(cand2, "PUT", seed_doc, "application/json; charset=utf-8")
-                          if cg2 == 200 and cp2 == 200:
-                              chosen = cand2
-                              print("Provisioned & verified live jsonblob vault:", chosen)
+          # 2. Primary Zero-Auth High-Quota Vault: KVdb.io (1,000 requests/hour/IP = 24,000/day, 0-byte 200 OK write-verified)
+          if not chosen:
+              for create_ep in ("https://kvdb.io/", "https://kvdb.io"):
+                  c_kv, body_kv, _ = http_req(
+                      create_ep,
+                      "POST",
+                      b"email=asadwatto6023%40gmail.com",
+                      "application/x-www-form-urlencoded"
+                  )
+                  bucket_id = (body_kv or "").strip()
+                  print(f"KVdb create ({create_ep}): HTTP {c_kv} -> '{bucket_id}'")
+                  if c_kv in (200, 201) and re.match(r"^[A-Za-z0-9]{14,34}$", bucket_id):
+                      cand = f"https://kvdb.io/{bucket_id}"
+                      probe_tok = f"v6_{int(time.time())}"
+                      probe_bytes = json.dumps({"ok": probe_tok}).encode("utf-8")
+                      cp, _, _ = http_req(cand + "/_v6_ci_probe", "POST", probe_bytes, "application/json")
+                      cg1, single_body, _ = http_req(cand + "/_v6_ci_probe", "GET")
+                      cg2, list_body, _ = http_req(cand + "/?values=true&format=json", "GET")
+                      http_req(cand + "/_v6_ci_probe", "DELETE")
+                      if cp in (200, 201, 204) and cg1 == 200 and probe_tok in single_body and cg2 == 200 and list_body.strip().startswith("["):
+                          chosen = cand
+                          print("Provisioned & full write+readback verified KVdb.io live vault:", chosen)
+                          break
+
+          if not chosen:
+              print("WARNING: Build-time vault not provisioned; apps will self-provision writable KVdb.io on first launch.")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_f:
               out_f.write(f"auto_cloud_url={chosen}\n")
@@ -99,33 +107,40 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build All 8 Mail Studio V5 EXEs
+      - name: Build All 8 Mail Studio Pro V6 EXEs
         shell: python
         run: |
           import os, glob, shutil, zipfile, subprocess, sys
           subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
-          work_root = os.path.abspath("_w")
+          work_root = os.path.abspath("_w_v6")
           out_exes = os.path.abspath("out_exes")
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(out_exes, exist_ok=True)
 
-          extracted_bundle = False
-          if os.path.exists("SOURCE_BUNDLE.zip"):
-              with zipfile.ZipFile("SOURCE_BUNDLE.zip") as zf:
-                  zf.extractall(work_root)
-                  extracted_bundle = True
-          else:
-              for z in sorted(glob.glob("**/*.zip", recursive=True)):
-                  if z.startswith("_w"):
-                      continue
+          def try_extract_v6_zip():
+              # Prioritize V6 bundles first so an older SOURCE_BUNDLE.zip in repo never shadows V6!
+              preferred = ["SOURCE_BUNDLE_V6.zip", "Mail_Studio_Complete_V6_8Apps.zip"]
+              for pz in preferred:
+                  if os.path.exists(pz):
+                      with zipfile.ZipFile(pz) as zf:
+                          zf.extractall(work_root)
+                          print("Extracted preferred V6 archive:", pz)
+                          return True
+              all_zips = [z for z in sorted(glob.glob("**/*.zip", recursive=True)) if not z.startswith("_w_v6")]
+              v6_zips = [z for z in all_zips if "v6" in os.path.basename(z).lower()]
+              for z in (v6_zips + all_zips):
                   try:
                       with zipfile.ZipFile(z) as zf:
-                          if any("pc_client_baba_mail" in n for n in zf.namelist()):
+                          names = zf.namelist()
+                          if any("pc_client_baba_mail" in n for n in names):
                               zf.extractall(work_root)
-                              extracted_bundle = True
-                              break
+                              print("Extracted archive:", z)
+                              return True
                   except Exception:
                       pass
+              return False
+
+          extracted_bundle = try_extract_v6_zip()
 
           auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
           if auto_url.startswith("https://"):
@@ -146,14 +161,14 @@ jobs:
               return None
 
           targets = [
-              ("pc_personal_baba_mail", "mail_app.py", "client_ui.html", "1_Baba_Mail_Unlocked_V5"),
-              ("pc_client_baba_mail", "mail_app.py", "client_ui.html", "2_Baba_Client_V5"),
-              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "3_Ruby_Mail_Unlocked_V5"),
-              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "4_Ruby_Client_V5"),
-              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "5_Emerald_Mail_Unlocked_V5"),
-              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "6_Mail_Studio_Unlocked_V5"),
-              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "7_Mail_Admin_Master_V5"),
-              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "8_Mail_Client_All_V5"),
+              ("pc_personal_baba_mail", "mail_app.py", "client_ui.html", "1_Baba_Mail_Pro_Unlocked_V6"),
+              ("pc_client_baba_mail", "mail_app.py", "client_ui.html", "2_Baba_Client_Pro_V6"),
+              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "3_Ruby_Mail_Pro_Unlocked_V6"),
+              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "4_Ruby_Client_Pro_V6"),
+              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "5_Emerald_Mail_Pro_Unlocked_V6"),
+              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "6_Mail_Studio_Pro_Unlocked_V6"),
+              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "7_Mail_Admin_Pro_Master_V6"),
+              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "8_Mail_Client_Pro_All_V6"),
           ]
           for folder, entry_py, ui_html, exe_name in targets:
               fdir = find_pc_dir(folder)
@@ -167,7 +182,7 @@ jobs:
               shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(out_exes, f"{exe_name}.exe"))
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V5-Windows-EXEs
+          name: Mail-Studio-V6-Windows-EXEs
           path: out_exes/*.exe
 
   build-mail-apks:
@@ -184,7 +199,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build All 8 Mail Studio V5 Android APKs
+      - name: Build All 8 Mail Studio Pro V6 Android APKs
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -194,28 +209,34 @@ jobs:
           python3 - << 'EOF'
           import os, glob, shutil, zipfile, subprocess
 
-          work_root = os.path.abspath("_u")
+          work_root = os.path.abspath("_u_v6")
           out_apks = os.path.abspath("out_apks")
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(out_apks, exist_ok=True)
 
-          extracted_bundle = False
-          if os.path.exists("SOURCE_BUNDLE.zip"):
-              with zipfile.ZipFile("SOURCE_BUNDLE.zip") as zf:
-                  zf.extractall(work_root)
-                  extracted_bundle = True
-          else:
-              for z in sorted(glob.glob("**/*.zip", recursive=True)):
-                  if z.startswith("_u"):
-                      continue
+          def try_extract_v6_zip():
+              preferred = ["SOURCE_BUNDLE_V6.zip", "Mail_Studio_Complete_V6_8Apps.zip"]
+              for pz in preferred:
+                  if os.path.exists(pz):
+                      with zipfile.ZipFile(pz) as zf:
+                          zf.extractall(work_root)
+                          print("Extracted preferred V6 archive:", pz)
+                          return True
+              all_zips = [z for z in sorted(glob.glob("**/*.zip", recursive=True)) if not z.startswith("_u_v6")]
+              v6_zips = [z for z in all_zips if "v6" in os.path.basename(z).lower()]
+              for z in (v6_zips + all_zips):
                   try:
                       with zipfile.ZipFile(z) as zf:
-                          if any("android_client_baba_mail" in n for n in zf.namelist()):
+                          names = zf.namelist()
+                          if any("android_client_baba_mail" in n for n in names):
                               zf.extractall(work_root)
-                              extracted_bundle = True
-                              break
+                              print("Extracted archive:", z)
+                              return True
                   except Exception:
                       pass
+              return False
+
+          extracted_bundle = try_extract_v6_zip()
 
           auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
           if auto_url.startswith("https://"):
@@ -236,31 +257,46 @@ jobs:
               return None
 
           targets = [
-              ("android_personal_baba_mail", "1_Baba_Mail_Unlocked_V5.apk"),
-              ("android_client_baba_mail", "2_Baba_Client_V5.apk"),
-              ("android_personal_ruby_original", "3_Ruby_Mail_Unlocked_V5.apk"),
-              ("android_client_ruby_mail", "4_Ruby_Client_V5.apk"),
-              ("android_personal_emerald_mail", "5_Emerald_Mail_Unlocked_V5.apk"),
-              ("android_personal_mail_studio", "6_Mail_Studio_Unlocked_V5.apk"),
-              ("android_admin_mail_panel", "7_Mail_Admin_Master_V5.apk"),
-              ("android_client_mail_studio", "8_Mail_Client_All_V5.apk"),
+              ("android_personal_baba_mail", "1_Baba_Mail_Pro_Unlocked_V6.apk"),
+              ("android_client_baba_mail", "2_Baba_Client_Pro_V6.apk"),
+              ("android_personal_ruby_original", "3_Ruby_Mail_Pro_Unlocked_V6.apk"),
+              ("android_client_ruby_mail", "4_Ruby_Client_Pro_V6.apk"),
+              ("android_personal_emerald_mail", "5_Emerald_Mail_Pro_Unlocked_V6.apk"),
+              ("android_personal_mail_studio", "6_Mail_Studio_Pro_Unlocked_V6.apk"),
+              ("android_admin_mail_panel", "7_Mail_Admin_Pro_Master_V6.apk"),
+              ("android_client_mail_studio", "8_Mail_Client_Pro_All_V6.apk"),
           ]
+          built_apk_paths = []
           for folder, out_apk in targets:
               adir = find_dir(folder)
               if not adir:
                   raise RuntimeError(f"Missing Android folder: {folder}")
+              print(f"Building Android APK: {out_apk} from {adir} ...")
               res = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=adir, capture_output=True, text=True)
               if res.returncode != 0:
                   print(res.stdout[-3500:])
                   print(res.stderr[-3500:])
                   raise RuntimeError(f"Gradle build failed for {folder}")
-              apks = glob.glob(os.path.join(adir, "app/build/outputs/apk/**/*.apk"), recursive=True)
-              shutil.copy2(apks[0], os.path.join(out_apks, out_apk))
+              apks = sorted(glob.glob(os.path.join(adir, "app/build/outputs/apk/**/*.apk"), recursive=True))
+              if not apks:
+                  raise RuntimeError(f"No APK output found for {folder}")
+              dst_p = os.path.join(out_apks, out_apk)
+              shutil.copy2(apks[0], dst_p)
+              built_apk_paths.append(dst_p)
+
+          assert len(built_apk_paths) == 8, f"Expected 8 APKs, built {len(built_apk_paths)}"
+          bundle_zip = os.path.join(out_apks, "0_ALL_8_ANDROID_APKS_V6_BUNDLE.zip")
+          with zipfile.ZipFile(bundle_zip, "w", zipfile.ZIP_DEFLATED) as azf:
+              for ap in built_apk_paths:
+                  azf.write(ap, os.path.basename(ap))
+          print("Successfully built all 8 V6 Pro APKs + 0_ALL_8_ANDROID_APKS_V6_BUNDLE.zip!")
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V5-Android-APKs
-          path: out_apks/*.apk
+          name: Mail-Studio-V6-Android-APKs
+          path: |
+            out_apks/*.apk
+            out_apks/*.zip
 
   publish-mail-release:
     needs: [build-mail-exes, build-mail-apks]
@@ -271,10 +307,11 @@ jobs:
           path: rel
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mail-suite-v5-${{ github.run_number }}
-          name: "Mail Studio V5 Complete (8 EXEs + 8 APKs - Baba Mail #1 + Baba Client #2) #${{ github.run_number }}"
+          tag_name: mail-suite-v6-${{ github.run_number }}
+          name: "Mail Studio Pro V6 Complete (8 OLED Pro APKs + 8 Windows EXEs) #${{ github.run_number }}"
           files: |
-            rel/Mail-Studio-V5-Windows-EXEs/*.exe
-            rel/Mail-Studio-V5-Android-APKs/*.apk
+            rel/Mail-Studio-V6-Android-APKs/0_ALL_8_ANDROID_APKS_V6_BUNDLE.zip
+            rel/Mail-Studio-V6-Android-APKs/*.apk
+            rel/Mail-Studio-V6-Windows-EXEs/*.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
