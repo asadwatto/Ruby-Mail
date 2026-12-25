@@ -1,4 +1,4 @@
-name: Build Mail Studio Pro V6 Complete (8 EXEs + 8 APKs)
+name: Build Mail Studio Pro V7 Complete (10 EXEs + 10 APKs - With 1B Edition #9 & #10)
 
 on:
   push:
@@ -119,7 +119,7 @@ jobs:
 
           def try_extract_v6_zip():
               # Prioritize V6 bundles first so an older SOURCE_BUNDLE.zip in repo never shadows V6!
-              preferred = ["SOURCE_BUNDLE_V6.zip", "Mail_Studio_Complete_V6_8Apps.zip"]
+              preferred = ["SOURCE_BUNDLE_V7.zip", "Mail_Studio_Complete_V7_10Apps.zip", "SOURCE_BUNDLE_V7.zip"]
               for pz in preferred:
                   if os.path.exists(pz):
                       with zipfile.ZipFile(pz) as zf:
@@ -127,7 +127,7 @@ jobs:
                           print("Extracted preferred V6 archive:", pz)
                           return True
               all_zips = [z for z in sorted(glob.glob("**/*.zip", recursive=True)) if not z.startswith("_w_v6")]
-              v6_zips = [z for z in all_zips if "v6" in os.path.basename(z).lower()]
+              v6_zips = [z for z in all_zips if "v7" in os.path.basename(z).lower()] + [z for z in all_zips if "v6" in os.path.basename(z).lower()]
               for z in (v6_zips + all_zips):
                   try:
                       with zipfile.ZipFile(z) as zf:
@@ -161,14 +161,16 @@ jobs:
               return None
 
           targets = [
-              ("pc_personal_baba_mail", "mail_app.py", "client_ui.html", "1_Baba_Mail_Pro_Unlocked_V6"),
-              ("pc_client_baba_mail", "mail_app.py", "client_ui.html", "2_Baba_Client_Pro_V6"),
-              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "3_Ruby_Mail_Pro_Unlocked_V6"),
-              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "4_Ruby_Client_Pro_V6"),
-              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "5_Emerald_Mail_Pro_Unlocked_V6"),
-              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "6_Mail_Studio_Pro_Unlocked_V6"),
-              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "7_Mail_Admin_Pro_Master_V6"),
-              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "8_Mail_Client_Pro_All_V6"),
+              ("pc_personal_baba_mail", "mail_app.py", "client_ui.html", "1_Baba_Mail_Pro_Unlocked_V7"),
+              ("pc_client_baba_mail", "mail_app.py", "client_ui.html", "2_Baba_Client_Pro_V7"),
+              ("pc_personal_ruby_original", "mail_app.py", "client_ui.html", "3_Ruby_Mail_Pro_Unlocked_V7"),
+              ("pc_client_ruby_mail", "mail_app.py", "client_ui.html", "4_Ruby_Client_Pro_V7"),
+              ("pc_personal_emerald_mail", "mail_app.py", "client_ui.html", "5_Emerald_Mail_Pro_Unlocked_V7"),
+              ("pc_personal_mail_studio", "mail_app.py", "client_ui.html", "6_Mail_Studio_Pro_Unlocked_V7"),
+              ("pc_admin_mail_panel", "admin_master_app.py", "admin_ui.html", "7_Mail_Admin_Pro_Master_V7"),
+              ("pc_client_mail_studio", "mail_app.py", "client_ui.html", "8_Mail_Client_Pro_All_V7"),
+              ("pc_personal_mail_studio_1b", "mail_app.py", "client_ui.html", "9_Mail_Studio_1B_Pro_Unlocked_V7"),
+              ("pc_client_mail_studio_1b", "mail_app.py", "client_ui.html", "10_Mail_Client_1B_Pro_V7"),
           ]
           for folder, entry_py, ui_html, exe_name in targets:
               fdir = find_pc_dir(folder)
@@ -182,7 +184,7 @@ jobs:
               shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(out_exes, f"{exe_name}.exe"))
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V6-Windows-EXEs
+          name: Mail-Studio-V7-Windows-EXEs
           path: out_exes/*.exe
 
   build-mail-apks:
@@ -215,7 +217,7 @@ jobs:
           os.makedirs(out_apks, exist_ok=True)
 
           def try_extract_v6_zip():
-              preferred = ["SOURCE_BUNDLE_V6.zip", "Mail_Studio_Complete_V6_8Apps.zip"]
+              preferred = ["SOURCE_BUNDLE_V7.zip", "Mail_Studio_Complete_V7_10Apps.zip", "SOURCE_BUNDLE_V7.zip"]
               for pz in preferred:
                   if os.path.exists(pz):
                       with zipfile.ZipFile(pz) as zf:
@@ -223,7 +225,7 @@ jobs:
                           print("Extracted preferred V6 archive:", pz)
                           return True
               all_zips = [z for z in sorted(glob.glob("**/*.zip", recursive=True)) if not z.startswith("_u_v6")]
-              v6_zips = [z for z in all_zips if "v6" in os.path.basename(z).lower()]
+              v6_zips = [z for z in all_zips if "v7" in os.path.basename(z).lower()] + [z for z in all_zips if "v6" in os.path.basename(z).lower()]
               for z in (v6_zips + all_zips):
                   try:
                       with zipfile.ZipFile(z) as zf:
@@ -263,14 +265,16 @@ jobs:
               return None
 
           targets = [
-              ("android_personal_baba_mail", "1_Baba_Mail_Pro_Unlocked_V6.apk"),
-              ("android_client_baba_mail", "2_Baba_Client_Pro_V6.apk"),
-              ("android_personal_ruby_original", "3_Ruby_Mail_Pro_Unlocked_V6.apk"),
-              ("android_client_ruby_mail", "4_Ruby_Client_Pro_V6.apk"),
-              ("android_personal_emerald_mail", "5_Emerald_Mail_Pro_Unlocked_V6.apk"),
-              ("android_personal_mail_studio", "6_Mail_Studio_Pro_Unlocked_V6.apk"),
-              ("android_admin_mail_panel", "7_Mail_Admin_Pro_Master_V6.apk"),
-              ("android_client_mail_studio", "8_Mail_Client_Pro_All_V6.apk"),
+              ("android_personal_baba_mail", "1_Baba_Mail_Pro_Unlocked_V7.apk"),
+              ("android_client_baba_mail", "2_Baba_Client_Pro_V7.apk"),
+              ("android_personal_ruby_original", "3_Ruby_Mail_Pro_Unlocked_V7.apk"),
+              ("android_client_ruby_mail", "4_Ruby_Client_Pro_V7.apk"),
+              ("android_personal_emerald_mail", "5_Emerald_Mail_Pro_Unlocked_V7.apk"),
+              ("android_personal_mail_studio", "6_Mail_Studio_Pro_Unlocked_V7.apk"),
+              ("android_admin_mail_panel", "7_Mail_Admin_Pro_Master_V7.apk"),
+              ("android_client_mail_studio", "8_Mail_Client_Pro_All_V7.apk"),
+              ("android_personal_mail_studio_1b", "9_Mail_Studio_1B_Pro_Unlocked_V7.apk"),
+              ("android_client_mail_studio_1b", "10_Mail_Client_1B_Pro_V7.apk"),
           ]
           built_apk_paths = []
           for folder, out_apk in targets:
@@ -290,16 +294,16 @@ jobs:
               shutil.copy2(apks[0], dst_p)
               built_apk_paths.append(dst_p)
 
-          assert len(built_apk_paths) == 8, f"Expected 8 APKs, built {len(built_apk_paths)}"
-          bundle_zip = os.path.join(out_apks, "0_ALL_8_ANDROID_APKS_V6_BUNDLE.zip")
+          assert len(built_apk_paths) == 10, f"Expected 10 APKs, built {len(built_apk_paths)}"
+          bundle_zip = os.path.join(out_apks, "0_ALL_10_ANDROID_APKS_V7_BUNDLE.zip")
           with zipfile.ZipFile(bundle_zip, "w", zipfile.ZIP_DEFLATED) as azf:
               for ap in built_apk_paths:
                   azf.write(ap, os.path.basename(ap))
-          print("Successfully built all 8 V6 Pro APKs + 0_ALL_8_ANDROID_APKS_V6_BUNDLE.zip!")
+          print("Successfully built all 8 V6 Pro APKs + 0_ALL_10_ANDROID_APKS_V7_BUNDLE.zip!")
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V6-Android-APKs
+          name: Mail-Studio-V7-Android-APKs
           path: |
             out_apks/*.apk
             out_apks/*.zip
@@ -313,11 +317,11 @@ jobs:
           path: rel
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mail-suite-v6-${{ github.run_number }}
-          name: "Mail Studio Pro V6 Complete (8 OLED Pro APKs + 8 Windows EXEs) #${{ github.run_number }}"
+          tag_name: mail-suite-v7-${{ github.run_number }}
+          name: "Mail Studio Pro V7 Complete (10 OLED Pro APKs + 10 Windows EXEs - With #9 Studio 1B & #10 Client 1B) #${{ github.run_number }}"
           files: |
-            rel/Mail-Studio-V6-Android-APKs/0_ALL_8_ANDROID_APKS_V6_BUNDLE.zip
-            rel/Mail-Studio-V6-Android-APKs/*.apk
-            rel/Mail-Studio-V6-Windows-EXEs/*.exe
+            rel/Mail-Studio-V7-Android-APKs/0_ALL_10_ANDROID_APKS_V7_BUNDLE.zip
+            rel/Mail-Studio-V7-Android-APKs/*.apk
+            rel/Mail-Studio-V7-Windows-EXEs/*.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
