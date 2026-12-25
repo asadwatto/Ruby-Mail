@@ -239,12 +239,19 @@ jobs:
           extracted_bundle = try_extract_v6_zip()
 
           auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
-          if auto_url.startswith("https://"):
-              for root_scan in ([work_root, "."] if extracted_bundle else ["."]):
+          for root_scan in ([work_root, "."] if extracted_bundle else ["."]):
                   for jf in glob.glob(os.path.join(root_scan, "**/EnterpriseCloud.java"), recursive=True):
                       txt = open(jf, "r", encoding="utf-8").read()
-                      if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
-                          open(jf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
+                      changed = False
+                      if "import java.io.ByteArrayInputStream;" not in txt:
+                          txt = txt.replace("import java.io.ByteArrayOutputStream;", "import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;")
+                          changed = True
+                      if auto_url.startswith("https://") and "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
+                          txt = txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url)
+                          changed = True
+                      if changed:
+                          open(jf, "w", encoding="utf-8").write(txt)
 
           def find_dir(folder_name):
               search_roots = [work_root, "."] if extracted_bundle else ["."]
