@@ -1,8 +1,10 @@
-name: Build Mail Studio & Asad Admin V11 Clean Release
+name: Build Mail Studio, Asad Admin & DPAdmin Pro V13 Clean Release
 
 on:
   push:
     branches: [ main, master ]
+  release:
+    types: [ published, edited ]
   workflow_dispatch:
 
 permissions:
@@ -10,20 +12,21 @@ permissions:
 
 jobs:
   verify-and-clean-repo:
+    if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'mail-suite-')
     runs-on: ubuntu-latest
     outputs:
       auto_cloud_url: ${{ steps.prov.outputs.auto_cloud_url }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
       - name: Auto-Delete Old SOURCE_BUNDLE ZIPs & Old Clutter Files From Repo
         env:
-          BRANCH_NAME: ${{ github.ref_name }}
+          BRANCH_NAME: ${{ github.event.repository.default_branch }}
         shell: python
         run: |
-          import os, re, glob, zipfile, subprocess
+          import os, re, zipfile, subprocess
 
           def is_valid_suite_zip(zp):
               try:
@@ -100,34 +103,62 @@ jobs:
     runs-on: windows-latest
     env:
       AUTO_CLOUD_URL: ${{ needs.verify-and-clean-repo.outputs.auto_cloud_url }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build All Windows EXEs Into One Clean Windows_All_EXEs_V11.zip
+      - name: Build All Windows EXEs Into One Clean Windows_All_EXEs_V13.zip
         shell: python
         run: |
           import os, re, glob, shutil, zipfile, subprocess, sys
           subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
-          work_root = os.path.abspath("_w_v11")
+          work_root = os.path.abspath("_w_v13")
           stage_exes = os.path.abspath("_stage_exes")
           out_zip_dir = os.path.abspath("out_win_zip")
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(stage_exes, exist_ok=True)
           os.makedirs(out_zip_dir, exist_ok=True)
 
+          # Also check if user attached SOURCE_BUNDLE / Suite ZIP to a GitHub Release (e.g. Tag: input)
+          gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
+          gh_repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+          if gh_tok and gh_repo:
+              import json, urllib.request
+              hdr_api = {"Authorization": f"Bearer {gh_tok}", "Accept": "application/vnd.github+json"}
+              try:
+                  req_r = urllib.request.Request(f"https://api.github.com/repos/{gh_repo}/releases?per_page=10", headers=hdr_api)
+                  with urllib.request.urlopen(req_r, timeout=15) as rr:
+                      rels_list = json.loads(rr.read().decode("utf-8", errors="replace"))
+                  for r_obj in (rels_list if isinstance(rels_list, list) else []):
+                      t_nm = str(r_obj.get("tag_name") or "")
+                      if t_nm.startswith("mail-suite-"):
+                          continue
+                      for ast in (r_obj.get("assets") or []):
+                          anm = str(ast.get("name") or "")
+                          aurl = str(ast.get("url") or "")
+                          if anm.lower().endswith(".zip") and aurl:
+                              dl_req = urllib.request.Request(aurl, headers={"Authorization": f"Bearer {gh_tok}", "Accept": "application/octet-stream"})
+                              dst_z = os.path.abspath("REL_INPUT_" + anm)
+                              with urllib.request.urlopen(dl_req, timeout=60) as dz_r, open(dst_z, "wb") as dz_f:
+                                  dz_f.write(dz_r.read())
+                              print("Downloaded ZIP from Release tag", t_nm, "->", dst_z)
+              except Exception as e_rel:
+                  print("Release asset check note:", e_rel)
+
           def extract_highest_version_bundle():
-              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_w_v11")]
+              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_w_v13")]
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
                   m = re.search(r"_V(\d+)\b", bn)
                   ver = int(m.group(1)) if m else 0
+                  is_rel = 1 if bn.startswith("REL_INPUT_") else 0
                   is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
-                  return (ver, is_sb, os.path.getmtime(zp))
+                  return (ver, is_rel, is_sb, os.path.getmtime(zp))
               for z in sorted(all_zips, key=zip_rank, reverse=True):
                   try:
                       with zipfile.ZipFile(z) as zf:
@@ -153,21 +184,22 @@ jobs:
                   for r, dirs, _ in os.walk(sr):
                       if folder_name in dirs:
                           cand = os.path.abspath(os.path.join(r, folder_name))
-                          if os.path.exists(os.path.join(cand, "enterprise_core.py")):
+                          if os.path.exists(os.path.join(cand, "enterprise_core.py")) or os.path.exists(os.path.join(cand, "dpadmin_pro_app.py")):
                               return cand
               return None
 
           targets = [
-              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "1_Mail_Studio_V11"),
-              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "2_Asad_Admin_V11"),
-              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "3_Mail_1B_V11"),
-              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "4_Baba_Mail_V11"),
-              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "5_Ruby_Mail_V11"),
-              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_Studio_V11"),
-              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_1B_V11"),
-              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Baba_Mail_V11"),
-              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Ruby_Mail_V11"),
-              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Emerald_Mail_V11"),
+              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "1_Mail_Studio_V13"),
+              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "2_Asad_Admin_V13"),
+              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "3_Mail_1B_V13"),
+              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "4_Baba_Mail_V13"),
+              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "5_Ruby_Mail_V13"),
+              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "6_DPAdmin_Pro_V13"),
+              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_Studio_V13"),
+              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_1B_V13"),
+              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Baba_Mail_V13"),
+              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Ruby_Mail_V13"),
+              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Emerald_Mail_V13"),
           ]
           for folder, entry_py, html_list, exe_name in targets:
               fdir = find_pc_dir(folder)
@@ -183,24 +215,25 @@ jobs:
               subprocess.run(cmd, cwd=fdir, check=True)
               shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(stage_exes, f"{exe_name}.exe"))
 
-          win_zip = os.path.join(out_zip_dir, "Windows_All_EXEs_V11.zip")
+          win_zip = os.path.join(out_zip_dir, "Windows_All_EXEs_V13.zip")
           with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
               for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
                   wz.write(ef, os.path.basename(ef))
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V11-Windows-ZIP
-          path: out_win_zip/Windows_All_EXEs_V11.zip
+          name: Mail-Studio-V13-Windows-ZIP
+          path: out_win_zip/Windows_All_EXEs_V13.zip
 
   build-android-apks:
     needs: [verify-and-clean-repo]
     runs-on: ubuntu-latest
     env:
       AUTO_CLOUD_URL: ${{ needs.verify-and-clean-repo.outputs.auto_cloud_url }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
       - uses: actions/setup-java@v4
         with:
@@ -209,7 +242,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build Main V11 APKs + Grouped Personal_Full_APKs_V11.zip
+      - name: Build Main V13 APKs (Including Standalone DPAdmin Pro) + Personal_Full_APKs_V13.zip
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -219,21 +252,48 @@ jobs:
           python3 - << 'EOF'
           import os, re, glob, shutil, zipfile, subprocess
 
-          work_root = os.path.abspath("_u_v11")
+          work_root = os.path.abspath("_u_v13")
           out_apks = os.path.abspath("out_apks")
           personal_stage = os.path.abspath("_personal_apks")
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(out_apks, exist_ok=True)
           os.makedirs(personal_stage, exist_ok=True)
 
+          # Also check if user attached SOURCE_BUNDLE / Suite ZIP to a GitHub Release (e.g. Tag: input)
+          gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
+          gh_repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+          if gh_tok and gh_repo:
+              import json, urllib.request
+              hdr_api = {"Authorization": f"Bearer {gh_tok}", "Accept": "application/vnd.github+json"}
+              try:
+                  req_r = urllib.request.Request(f"https://api.github.com/repos/{gh_repo}/releases?per_page=10", headers=hdr_api)
+                  with urllib.request.urlopen(req_r, timeout=15) as rr:
+                      rels_list = json.loads(rr.read().decode("utf-8", errors="replace"))
+                  for r_obj in (rels_list if isinstance(rels_list, list) else []):
+                      t_nm = str(r_obj.get("tag_name") or "")
+                      if t_nm.startswith("mail-suite-"):
+                          continue
+                      for ast in (r_obj.get("assets") or []):
+                          anm = str(ast.get("name") or "")
+                          aurl = str(ast.get("url") or "")
+                          if anm.lower().endswith(".zip") and aurl:
+                              dl_req = urllib.request.Request(aurl, headers={"Authorization": f"Bearer {gh_tok}", "Accept": "application/octet-stream"})
+                              dst_z = os.path.abspath("REL_INPUT_" + anm)
+                              with urllib.request.urlopen(dl_req, timeout=60) as dz_r, open(dst_z, "wb") as dz_f:
+                                  dz_f.write(dz_r.read())
+                              print("Downloaded ZIP from Release tag", t_nm, "->", dst_z)
+              except Exception as e_rel:
+                  print("Release asset check note:", e_rel)
+
           def extract_highest_version_bundle():
-              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_u_v11")]
+              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_u_v13")]
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
                   m = re.search(r"_V(\d+)\b", bn)
                   ver = int(m.group(1)) if m else 0
+                  is_rel = 1 if bn.startswith("REL_INPUT_") else 0
                   is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
-                  return (ver, is_sb, os.path.getmtime(zp))
+                  return (ver, is_rel, is_sb, os.path.getmtime(zp))
               for z in sorted(all_zips, key=zip_rank, reverse=True):
                   try:
                       with zipfile.ZipFile(z) as zf:
@@ -263,11 +323,12 @@ jobs:
               return None
 
           top_targets = [
-              ("android_client_mail_studio", "1_Mail_Studio_V11.apk"),
-              ("android_ultra_admin_panel", "2_Asad_Admin_V11.apk"),
-              ("android_client_mail_studio_1b", "3_Mail_1B_V11.apk"),
-              ("android_client_baba_mail", "4_Baba_Mail_V11.apk"),
-              ("android_client_ruby_mail", "5_Ruby_Mail_V11.apk"),
+              ("android_client_mail_studio", "1_Mail_Studio_V13.apk"),
+              ("android_ultra_admin_panel", "2_Asad_Admin_V13.apk"),
+              ("android_client_mail_studio_1b", "3_Mail_1B_V13.apk"),
+              ("android_client_baba_mail", "4_Baba_Mail_V13.apk"),
+              ("android_client_ruby_mail", "5_Ruby_Mail_V13.apk"),
+              ("android_dpadmin_pro", "6_DPAdmin_Pro_V13.apk"),
           ]
           personal_targets = [
               ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
@@ -296,14 +357,14 @@ jobs:
           for folder, fn in personal_targets:
               build_one(folder, os.path.join(personal_stage, fn))
 
-          pers_zip = os.path.join(out_apks, "Personal_Full_APKs_V11.zip")
+          pers_zip = os.path.join(out_apks, "Personal_Full_APKs_V13.zip")
           with zipfile.ZipFile(pers_zip, "w", zipfile.ZIP_DEFLATED) as pz:
               for pf in sorted(glob.glob(os.path.join(personal_stage, "*.apk"))):
                   pz.write(pf, os.path.basename(pf))
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V11-Android-APKs
+          name: Mail-Studio-V13-Android-APKs
           path: |
             out_apks/*.apk
             out_apks/*.zip
@@ -347,17 +408,17 @@ jobs:
                   if rid:
                       api("DELETE", f"/releases/{rid}")
                       print("Deleted old release:", rid, tname)
-                  if tname.startswith("mail-suite-"):
+                  if tname.startswith("mail-suite-") or tname.lower() == "input":
                       api("DELETE", f"/git/refs/tags/{tname}")
                       print("Deleted old tag:", tname)
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mail-suite-v11-${{ github.run_number }}
-          target_commitish: ${{ github.ref_name }}
-          name: "Mail Studio & Asad Admin V11 Clean Release #${{ github.run_number }}"
+          tag_name: mail-suite-v13-${{ github.run_number }}
+          target_commitish: ${{ github.event.repository.default_branch }}
+          name: "Mail Studio, Asad Admin & DPAdmin Pro V13 Clean Release #${{ github.run_number }}"
           files: |
-            rel/Mail-Studio-V11-Android-APKs/*.apk
-            rel/Mail-Studio-V11-Android-APKs/*.zip
-            rel/Mail-Studio-V11-Windows-ZIP/Windows_All_EXEs_V11.zip
+            rel/Mail-Studio-V13-Android-APKs/*.apk
+            rel/Mail-Studio-V13-Android-APKs/*.zip
+            rel/Mail-Studio-V13-Windows-ZIP/Windows_All_EXEs_V13.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
