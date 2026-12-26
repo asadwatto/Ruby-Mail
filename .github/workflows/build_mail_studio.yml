@@ -1,4 +1,4 @@
-name: Build Mail Studio, Asad Admin & DPAdmin Pro Auto-Versioned Hardened Release
+name: Build Mail Studio, Asad Admin, API Vault & DPAdmin Pro Final V1 Release
 
 on:
   push:
@@ -23,31 +23,46 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
-      - name: Detect Highest Uploaded SOURCE_BUNDLE Version & Verify Active Firebase RTDB
+      - name: Detect Highest Uploaded SOURCE_BUNDLE Version (Final V1 Epoch Priority) & Verify Firebase
         id: prov
         shell: python
         run: |
           import os, re, zipfile, urllib.request
 
-          def is_valid_suite_zip(zp):
+          def read_bundle_meta(zp):
+              bn = os.path.basename(zp).upper()
+              m = re.search(r"_V(\d+)", bn)
+              v_num = int(m.group(1)) if m else 1
+              epoch = v_num
               try:
                   with zipfile.ZipFile(zp) as zf:
                       names = zf.namelist()
-                      return any("pc_client_mail_studio" in n for n in names) and any("android_client_mail_studio" in n for n in names)
+                      if not (any("pc_client_mail_studio" in n for n in names) and any("android_client_mail_studio" in n for n in names)):
+                          return None, None
+                      if "FINAL_RELEASE_MARKER.txt" in names:
+                          raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", errors="ignore")
+                          me = re.search(r"FINAL_EPOCH=(\d+)", raw)
+                          mv = re.search(r"SUITE_VER=(\d+)", raw)
+                          if mv:
+                              v_num = int(mv.group(1))
+                          epoch = int(me.group(1)) if me else (1000 + v_num)
               except Exception:
-                  return False
+                  return None, None
+              is_sb = 1 if ("SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn) else 0
+              return (epoch, v_num, is_sb, os.path.getmtime(zp), bn), v_num
 
-          root_zips = [f for f in os.listdir(".") if os.path.isfile(f) and f.lower().endswith(".zip") and is_valid_suite_zip(f)]
-          detected_ver = 18
-          if root_zips:
-              vers = []
-              for fn in root_zips:
-                  m = re.search(r"_V(\d+)", fn.upper())
-                  if m:
-                      vers.append(int(m.group(1)))
-              if vers:
-                  detected_ver = max(vers)
-          print(f"Auto-detected Suite Version: V{detected_ver} from {root_zips}")
+          candidates = []
+          for f in os.listdir("."):
+              if os.path.isfile(f) and f.lower().endswith(".zip"):
+                  rk, vn = read_bundle_meta(f)
+                  if rk is not None:
+                      candidates.append((rk, vn, f))
+
+          detected_ver = 1
+          if candidates:
+              candidates.sort(key=lambda x: x[0], reverse=True)
+              detected_ver = candidates[0][1]
+              print(f"Selected Winning Bundle: {candidates[0][2]} -> Final Suite V{detected_ver}")
 
           fb_url = "https://asad-admin-8dc04-default-rtdb.firebaseio.com"
           try:
@@ -81,7 +96,7 @@ jobs:
         shell: python
         run: |
           import os, re, glob, shutil, zipfile, subprocess, sys
-          ver = (os.environ.get("SUITE_VER") or "18").strip()
+          ver = (os.environ.get("SUITE_VER") or "1").strip()
           subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
           work_root = os.path.abspath("_w_build")
           stage_exes = os.path.abspath("_stage_exes")
@@ -95,9 +110,18 @@ jobs:
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
                   m = re.search(r"_V(\d+)", bn)
-                  v_num = int(m.group(1)) if m else 0
+                  v_num = int(m.group(1)) if m else 1
+                  epoch = v_num
+                  try:
+                      with zipfile.ZipFile(zp) as zf:
+                          if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
+                              raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", errors="ignore")
+                              me = re.search(r"FINAL_EPOCH=(\d+)", raw)
+                              epoch = int(me.group(1)) if me else (1000 + v_num)
+                  except Exception:
+                      pass
                   is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
-                  return (v_num, is_sb, os.path.getmtime(zp))
+                  return (epoch, v_num, is_sb, os.path.getmtime(zp))
               for z in sorted(all_zips, key=zip_rank, reverse=True):
                   try:
                       with zipfile.ZipFile(z) as zf:
@@ -134,9 +158,10 @@ jobs:
               ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"4_Baba_Mail_V{ver}", True),
               ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"5_Ruby_Mail_V{ver}", True),
               ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], f"6_DPAdmin_Pro_V{ver}", True),
-              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"7_Mail_Studio_Ultra_Max_V{ver}", False),
-              ("pc_suggested_asad_admin_ultra", "ultra_admin_app.py", ["ultra_admin_ui.html"], f"8_Asad_Admin_Ultra_Max_V{ver}", False),
+              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"7_Mail_Studio_Ultra_V{ver}", False),
+              ("pc_suggested_asad_admin_ultra", "ultra_admin_app.py", ["ultra_admin_ui.html"], f"8_Asad_Admin_Ultra_V{ver}", False),
               ("pc_client_mail_studio_dual", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"9_Mail_Studio_Dual_V{ver}", False),
+              ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], f"10_Asad_Mail_API_Vault_V{ver}", False),
               ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"Personal_Mail_Studio_V{ver}", True),
               ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"Personal_Mail_1B_V{ver}", True),
               ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"Personal_Baba_Mail_V{ver}", True),
@@ -187,7 +212,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build All Hardened APKs (1..9 + Personal_Full_APKs_V${{ needs.verify-firebase-and-version.outputs.suite_ver }}.zip)
+      - name: Build All Hardened APKs (1..10 + Personal_Full_APKs_V${{ needs.verify-firebase-and-version.outputs.suite_ver }}.zip)
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -197,7 +222,7 @@ jobs:
           python3 - << 'EOF'
           import os, re, glob, shutil, zipfile, subprocess
 
-          ver = (os.environ.get("SUITE_VER") or "18").strip()
+          ver = (os.environ.get("SUITE_VER") or "1").strip()
           work_root = os.path.abspath("_u_build")
           out_apks = os.path.abspath("out_apks")
           personal_stage = os.path.abspath("_personal_apks")
@@ -210,9 +235,18 @@ jobs:
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
                   m = re.search(r"_V(\d+)", bn)
-                  v_num = int(m.group(1)) if m else 0
+                  v_num = int(m.group(1)) if m else 1
+                  epoch = v_num
+                  try:
+                      with zipfile.ZipFile(zp) as zf:
+                          if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
+                              raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", errors="ignore")
+                              me = re.search(r"FINAL_EPOCH=(\d+)", raw)
+                              epoch = int(me.group(1)) if me else (1000 + v_num)
+                  except Exception:
+                      pass
                   is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
-                  return (v_num, is_sb, os.path.getmtime(zp))
+                  return (epoch, v_num, is_sb, os.path.getmtime(zp))
               for z in sorted(all_zips, key=zip_rank, reverse=True):
                   try:
                       with zipfile.ZipFile(z) as zf:
@@ -252,9 +286,10 @@ jobs:
               ("android_client_baba_mail", f"4_Baba_Mail_V{ver}.apk", True),
               ("android_client_ruby_mail", f"5_Ruby_Mail_V{ver}.apk", True),
               ("android_dpadmin_pro", f"6_DPAdmin_Pro_V{ver}.apk", True),
-              ("android_suggested_mail_studio_ultra", f"7_Mail_Studio_Ultra_Max_V{ver}.apk", False),
-              ("android_suggested_asad_admin_ultra", f"8_Asad_Admin_Ultra_Max_V{ver}.apk", False),
+              ("android_suggested_mail_studio_ultra", f"7_Mail_Studio_Ultra_V{ver}.apk", False),
+              ("android_suggested_asad_admin_ultra", f"8_Asad_Admin_Ultra_V{ver}.apk", False),
               ("android_client_mail_studio_dual", f"9_Mail_Studio_Dual_V{ver}.apk", False),
+              ("android_asad_mail_api_vault", f"10_Asad_Mail_API_Vault_V{ver}.apk", False),
           ]
           personal_targets = [
               ("android_personal_mail_studio", "Mail_Studio_Personal.apk", True),
@@ -262,7 +297,7 @@ jobs:
               ("android_personal_baba_mail", "Baba_Mail_Personal.apk", True),
               ("android_personal_ruby_original", "Ruby_Mail_Personal.apk", True),
               ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk", True),
-              ("android_admin_mail_panel", "Asad_Admin_Upgrade.apk", True),
+              ("android_admin_mail_panel", "Asad_Admin_Personal.apk", True),
           ]
 
           def build_one(folder, out_path, is_req=True):
@@ -351,14 +386,14 @@ jobs:
         with:
           tag_name: mail-suite-v${{ needs.verify-firebase-and-version.outputs.suite_ver }}-${{ github.run_number }}
           target_commitish: ${{ github.event.repository.default_branch }}
-          name: "Mail Studio, Asad Admin & DPAdmin Pro V${{ needs.verify-firebase-and-version.outputs.suite_ver }} Hardened Release #${{ github.run_number }}"
+          name: "Mail Studio, Asad Admin, API Vault & DPAdmin Pro V${{ needs.verify-firebase-and-version.outputs.suite_ver }} Final Release #${{ github.run_number }}"
           files: |
             rel/Mail-Studio-Android-APKs/*.apk
             rel/Mail-Studio-Android-APKs/*.zip
             rel/Mail-Studio-Windows-ZIP/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Clean Older SOURCE_BUNDLE ZIPs After Release & Mark Green Checkmark Status
+      - name: Clean Older SOURCE_BUNDLE ZIPs (e.g. V18) After Release & Mark Green Checkmark Status
         env:
           BRANCH_NAME: ${{ github.event.repository.default_branch }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -368,24 +403,35 @@ jobs:
         run: |
           import json, os, re, zipfile, subprocess, urllib.request
 
-          def is_valid_suite_zip(zp):
+          def zip_rank_valid(fn):
               try:
-                  with zipfile.ZipFile(zp) as zf:
+                  with zipfile.ZipFile(fn) as zf:
                       names = zf.namelist()
-                      return any("pc_client_mail_studio" in n for n in names) and any("android_client_mail_studio" in n for n in names)
+                      if not (any("pc_client_mail_studio" in n for n in names) and any("android_client_mail_studio" in n for n in names)):
+                          return None
+                      m = re.search(r"_V(\d+)", fn.upper())
+                      ver = int(m.group(1)) if m else 1
+                      epoch = ver
+                      if "FINAL_RELEASE_MARKER.txt" in names:
+                          raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", errors="ignore")
+                          me = re.search(r"FINAL_EPOCH=(\d+)", raw)
+                          epoch = int(me.group(1)) if me else (1000 + ver)
+                      is_sb = 1 if "SOURCE_BUNDLE" in fn.upper() else 0
+                      return (epoch, ver, is_sb, os.path.getmtime(fn), fn)
               except Exception:
-                  return False
+                  return None
 
-          root_zips = [f for f in os.listdir(".") if os.path.isfile(f) and f.lower().endswith(".zip") and is_valid_suite_zip(f)]
-          def zip_rank(fn):
-              m = re.search(r"_V(\d+)", fn.upper())
-              ver = int(m.group(1)) if m else 0
-              is_sb = 1 if "SOURCE_BUNDLE" in fn.upper() else 0
-              return (ver, is_sb, os.path.getmtime(fn), fn)
+          ranked = []
+          for f in os.listdir("."):
+              if os.path.isfile(f) and f.lower().endswith(".zip"):
+                  rk = zip_rank_valid(f)
+                  if rk is not None:
+                      ranked.append((rk, f))
 
-          if len(root_zips) > 1:
-              best_zip = sorted(root_zips, key=zip_rank, reverse=True)[0]
-              to_delete = [f for f in root_zips if f != best_zip]
+          if len(ranked) > 1:
+              ranked.sort(key=lambda x: x[0], reverse=True)
+              best_zip = ranked[0][1]
+              to_delete = [f for _, f in ranked[1:]]
               if to_delete:
                   subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
                   subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
@@ -402,7 +448,7 @@ jobs:
                           if tok and repo and new_sha:
                               payload = json.dumps({
                                   "state": "success",
-                                  "context": "Mail Studio Release Published",
+                                  "context": "Mail Studio Final V1 Release Published",
                                   "description": f"Published clean release from {best_zip}",
                                   "target_url": f"https://github.com/{repo}/actions/runs/{run_id}",
                               }).encode("utf-8")
