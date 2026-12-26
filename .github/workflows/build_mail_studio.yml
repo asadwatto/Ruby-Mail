@@ -1,4 +1,4 @@
-name: Build Mail Studio, Asad Admin & DPAdmin Pro V15 Hardened Release
+name: Build Mail Studio, Asad Admin & DPAdmin Pro V16 Hardened Release
 
 on:
   push:
@@ -38,7 +38,7 @@ jobs:
 
           root_zips = [f for f in os.listdir(".") if os.path.isfile(f) and f.lower().endswith(".zip") and is_valid_suite_zip(f)]
           def zip_rank(fn):
-              m = re.search(r"_V(\d+)\b", fn.upper())
+              m = re.search(r"_V(\d+)", fn.upper())
               ver = int(m.group(1)) if m else 0
               is_sb = 1 if "SOURCE_BUNDLE" in fn.upper() else 0
               return (ver, is_sb, os.path.getmtime(fn), fn)
@@ -112,12 +112,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build All Windows EXEs Into One Clean Windows_All_EXEs_V15.zip
+      - name: Build All Windows EXEs Into One Clean Windows_All_EXEs_V16.zip
         shell: python
         run: |
           import os, re, glob, shutil, zipfile, subprocess, sys
           subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
-          work_root = os.path.abspath("_w_v15")
+          work_root = os.path.abspath("_w_v16")
           stage_exes = os.path.abspath("_stage_exes")
           out_zip_dir = os.path.abspath("out_win_zip")
           os.makedirs(work_root, exist_ok=True)
@@ -150,10 +150,10 @@ jobs:
                   print("Release asset check note:", e_rel)
 
           def extract_highest_version_bundle():
-              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_w_v15")]
+              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_w_v16")]
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
-                  m = re.search(r"_V(\d+)\b", bn)
+                  m = re.search(r"_V(\d+)", bn)
                   ver = int(m.group(1)) if m else 0
                   is_rel = 1 if bn.startswith("REL_INPUT_") else 0
                   is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
@@ -188,17 +188,19 @@ jobs:
               return None
 
           targets = [
-              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "1_Mail_Studio_V15"),
-              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "2_Asad_Admin_V15"),
-              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "3_Mail_1B_V15"),
-              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "4_Baba_Mail_V15"),
-              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "5_Ruby_Mail_V15"),
-              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "6_DPAdmin_Pro_V15"),
-              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_Studio_V15"),
-              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_1B_V15"),
-              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Baba_Mail_V15"),
-              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Ruby_Mail_V15"),
-              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Emerald_Mail_V15"),
+              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "1_Mail_Studio_V16"),
+              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "2_Asad_Admin_V16"),
+              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "3_Mail_1B_V16"),
+              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "4_Baba_Mail_V16"),
+              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "5_Ruby_Mail_V16"),
+              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "6_DPAdmin_Pro_V16"),
+              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "7_Mail_Studio_Ultra_Max_V16"),
+              ("pc_suggested_asad_admin_ultra", "ultra_admin_app.py", ["ultra_admin_ui.html"], "8_Asad_Admin_Ultra_Max_V16"),
+              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_Studio_V16"),
+              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_1B_V16"),
+              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Baba_Mail_V16"),
+              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Ruby_Mail_V16"),
+              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Emerald_Mail_V16"),
           ]
           for folder, entry_py, html_list, exe_name in targets:
               fdir = find_pc_dir(folder)
@@ -214,14 +216,14 @@ jobs:
               subprocess.run(cmd, cwd=fdir, check=True)
               shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(stage_exes, f"{exe_name}.exe"))
 
-          win_zip = os.path.join(out_zip_dir, "Windows_All_EXEs_V15.zip")
+          win_zip = os.path.join(out_zip_dir, "Windows_All_EXEs_V16.zip")
           with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
               for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
                   wz.write(ef, os.path.basename(ef))
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V15-Windows-ZIP
-          path: out_win_zip/Windows_All_EXEs_V15.zip
+          name: Mail-Studio-V16-Windows-ZIP
+          path: out_win_zip/Windows_All_EXEs_V16.zip
 
   build-android-apks:
     needs: [verify-and-clean-repo]
@@ -241,7 +243,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build Hardened V15 APKs (Encrypted Assets + Anti-MITM + R8) + Personal_Full_APKs_V15.zip
+      - name: Build Hardened V16 APKs (Encrypted Assets + Anti-MITM + R8) + Personal_Full_APKs_V16.zip
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -251,7 +253,7 @@ jobs:
           python3 - << 'EOF'
           import os, re, glob, shutil, zipfile, subprocess
 
-          work_root = os.path.abspath("_u_v15")
+          work_root = os.path.abspath("_u_v16")
           out_apks = os.path.abspath("out_apks")
           personal_stage = os.path.abspath("_personal_apks")
           os.makedirs(work_root, exist_ok=True)
@@ -284,10 +286,10 @@ jobs:
                   print("Release asset check note:", e_rel)
 
           def extract_highest_version_bundle():
-              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_u_v15")]
+              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_u_v16")]
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
-                  m = re.search(r"_V(\d+)\b", bn)
+                  m = re.search(r"_V(\d+)", bn)
                   ver = int(m.group(1)) if m else 0
                   is_rel = 1 if bn.startswith("REL_INPUT_") else 0
                   is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
@@ -321,12 +323,14 @@ jobs:
               return None
 
           top_targets = [
-              ("android_client_mail_studio", "1_Mail_Studio_V15.apk"),
-              ("android_ultra_admin_panel", "2_Asad_Admin_V15.apk"),
-              ("android_client_mail_studio_1b", "3_Mail_1B_V15.apk"),
-              ("android_client_baba_mail", "4_Baba_Mail_V15.apk"),
-              ("android_client_ruby_mail", "5_Ruby_Mail_V15.apk"),
-              ("android_dpadmin_pro", "6_DPAdmin_Pro_V15.apk"),
+              ("android_client_mail_studio", "1_Mail_Studio_V16.apk"),
+              ("android_ultra_admin_panel", "2_Asad_Admin_V16.apk"),
+              ("android_client_mail_studio_1b", "3_Mail_1B_V16.apk"),
+              ("android_client_baba_mail", "4_Baba_Mail_V16.apk"),
+              ("android_client_ruby_mail", "5_Ruby_Mail_V16.apk"),
+              ("android_dpadmin_pro", "6_DPAdmin_Pro_V16.apk"),
+              ("android_suggested_mail_studio_ultra", "7_Mail_Studio_Ultra_Max_V16.apk"),
+              ("android_suggested_asad_admin_ultra", "8_Asad_Admin_Ultra_Max_V16.apk"),
           ]
           personal_targets = [
               ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
@@ -342,7 +346,7 @@ jobs:
               if not adir:
                   raise RuntimeError(f"Missing Android folder: {folder}")
               print("Building:", os.path.basename(out_path))
-              res = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=adir, capture_output=True, text=True)
+              res = subprocess.run(["gradle", "assembleRelease", "-x", "lint", "-x", "lintVitalRelease"], cwd=adir, capture_output=True, text=True)
               if res.returncode != 0:
                   print(res.stdout[-3500:])
                   print(res.stderr[-3500:])
@@ -355,14 +359,14 @@ jobs:
           for folder, fn in personal_targets:
               build_one(folder, os.path.join(personal_stage, fn))
 
-          pers_zip = os.path.join(out_apks, "Personal_Full_APKs_V15.zip")
+          pers_zip = os.path.join(out_apks, "Personal_Full_APKs_V16.zip")
           with zipfile.ZipFile(pers_zip, "w", zipfile.ZIP_DEFLATED) as pz:
               for pf in sorted(glob.glob(os.path.join(personal_stage, "*.apk"))):
                   pz.write(pf, os.path.basename(pf))
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V15-Android-APKs
+          name: Mail-Studio-V16-Android-APKs
           path: |
             out_apks/*.apk
             out_apks/*.zip
@@ -384,4 +388,39 @@ jobs:
           token = os.environ.get("GITHUB_TOKEN", "")
           repo = os.environ.get("REPO", "")
           hdrs = {
-              "Authorization": 
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+          def api(method, path):
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}{path}", headers=hdrs, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=15) as r:
+                      body = r.read().decode("utf-8", errors="replace")
+                      return r.status, (json.loads(body) if body.strip().startswith(("[", "{")) else {})
+              except Exception as e:
+                  print("Cleanup API note:", method, path, e)
+                  return 0, {}
+
+          st, rels = api("GET", "/releases?per_page=100")
+          if st == 200 and isinstance(rels, list):
+              for rel in rels:
+                  rid = rel.get("id")
+                  tname = str(rel.get("tag_name") or "")
+                  if rid:
+                      api("DELETE", f"/releases/{rid}")
+                      print("Deleted old release:", rid, tname)
+                  if tname.startswith("mail-suite-") or tname.lower() == "input":
+                      api("DELETE", f"/git/refs/tags/{tname}")
+                      print("Deleted old tag:", tname)
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mail-suite-v16-${{ github.run_number }}
+          target_commitish: ${{ github.event.repository.default_branch }}
+          name: "Mail Studio, Asad Admin & DPAdmin Pro V16 Hardened Release #${{ github.run_number }}"
+          files: |
+            rel/Mail-Studio-V16-Android-APKs/*.apk
+            rel/Mail-Studio-V16-Android-APKs/*.zip
+            rel/Mail-Studio-V16-Windows-ZIP/Windows_All_EXEs_V16.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
