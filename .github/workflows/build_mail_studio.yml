@@ -1,4 +1,4 @@
-name: Build Mail Studio, Asad Admin & DPAdmin Pro V18 Hardened Release
+name: Build Mail Studio, Asad Admin & DPAdmin Pro Auto-Versioned Hardened Release
 
 on:
   push:
@@ -9,24 +9,25 @@ on:
 
 permissions:
   contents: write
+  statuses: write
 
 jobs:
-  verify-and-clean-repo:
+  verify-firebase-and-version:
     if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'mail-suite-')
     runs-on: ubuntu-latest
     outputs:
       auto_cloud_url: ${{ steps.prov.outputs.auto_cloud_url }}
+      suite_ver: ${{ steps.prov.outputs.suite_ver }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
-      - name: Auto-Delete Old SOURCE_BUNDLE ZIPs & Old Clutter Files From Repo
-        env:
-          BRANCH_NAME: ${{ github.event.repository.default_branch }}
+      - name: Detect Highest Uploaded SOURCE_BUNDLE Version & Verify Active Firebase RTDB
+        id: prov
         shell: python
         run: |
-          import os, re, zipfile, subprocess
+          import os, re, zipfile, urllib.request
 
           def is_valid_suite_zip(zp):
               try:
@@ -37,56 +38,17 @@ jobs:
                   return False
 
           root_zips = [f for f in os.listdir(".") if os.path.isfile(f) and f.lower().endswith(".zip") and is_valid_suite_zip(f)]
-          def zip_rank(fn):
-              m = re.search(r"_V(\d+)", fn.upper())
-              ver = int(m.group(1)) if m else 0
-              is_sb = 1 if "SOURCE_BUNDLE" in fn.upper() else 0
-              return (ver, is_sb, os.path.getmtime(fn), fn)
-
+          detected_ver = 18
           if root_zips:
-              best_zip = sorted(root_zips, key=zip_rank, reverse=True)[0]
-              print("Keeping latest valid bundle:", best_zip)
-              clutter_prefixes = (
-                  "1_START_AND_TEST",
-                  "1_TEST_ON_PC",
-                  "2_ONE_CLICK_GITHUB",
-                  "2_Ruby_FlashMail",
-                  "3_InstantMail",
-                  "WORKFLOW_CODE_FOR_GITHUB",
-              )
-              clutter_exact = {
-                  "app_icon.ico",
-                  "client_ui.html",
-                  "enterprise_core.py",
-                  "mail_app.py",
-                  "ultra_admin_ui.html",
-                  "ultra_admin_app.py",
-              }
-              to_delete = []
-              for f in os.listdir("."):
-                  if not os.path.isfile(f):
-                      continue
-                  if f == best_zip or f.lower() == "readme.md" or f.startswith("."):
-                      continue
-                  if f.lower().endswith(".zip") or f.startswith(clutter_prefixes) or f in clutter_exact:
-                      to_delete.append(f)
+              vers = []
+              for fn in root_zips:
+                  m = re.search(r"_V(\d+)", fn.upper())
+                  if m:
+                      vers.append(int(m.group(1)))
+              if vers:
+                  detected_ver = max(vers)
+          print(f"Auto-detected Suite Version: V{detected_ver} from {root_zips}")
 
-              if to_delete:
-                  print("Auto-removing old bundles & clutter:", to_delete)
-                  subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
-                  subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
-                  subprocess.run(["git", "rm", "-f", "--ignore-unmatch", *to_delete], check=True)
-                  st = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
-                  if st:
-                      subprocess.run(["git", "commit", "-m", f"chore: auto-delete old bundles, keep {best_zip} [skip ci]"], check=True)
-                      branch = os.environ.get("BRANCH_NAME") or "main"
-                      subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], check=False)
-
-      - name: Verify Active Firebase Database (asad-admin-8dc04)
-        id: prov
-        shell: python
-        run: |
-          import os, urllib.request
           fb_url = "https://asad-admin-8dc04-default-rtdb.firebaseio.com"
           try:
               req = urllib.request.Request(fb_url + "/.json?shallow=true", headers={"Accept": "application/json"})
@@ -95,14 +57,17 @@ jobs:
                       print("Verified live Firebase RTDB:", fb_url)
           except Exception as e:
               print("Using configured primary Firebase URL:", fb_url, e)
+
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_f:
-              out_f.write("auto_cloud_url=" + fb_url + chr(10))
+              out_f.write(f"auto_cloud_url={fb_url}\n")
+              out_f.write(f"suite_ver={detected_ver}\n")
 
   build-windows-exes-zip:
-    needs: [verify-and-clean-repo]
+    needs: [verify-firebase-and-version]
     runs-on: windows-latest
     env:
-      AUTO_CLOUD_URL: ${{ needs.verify-and-clean-repo.outputs.auto_cloud_url }}
+      AUTO_CLOUD_URL: ${{ needs.verify-firebase-and-version.outputs.auto_cloud_url }}
+      SUITE_VER: ${{ needs.verify-firebase-and-version.outputs.suite_ver }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
@@ -112,52 +77,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build All Windows EXEs Into One Clean Windows_All_EXEs_V18.zip
+      - name: Build All Windows EXEs Into One Clean Windows_All_EXEs_V${{ needs.verify-firebase-and-version.outputs.suite_ver }}.zip
         shell: python
         run: |
           import os, re, glob, shutil, zipfile, subprocess, sys
+          ver = (os.environ.get("SUITE_VER") or "18").strip()
           subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
-          work_root = os.path.abspath("_w_v18")
+          work_root = os.path.abspath("_w_build")
           stage_exes = os.path.abspath("_stage_exes")
           out_zip_dir = os.path.abspath("out_win_zip")
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(stage_exes, exist_ok=True)
           os.makedirs(out_zip_dir, exist_ok=True)
 
-          gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
-          gh_repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
-          if gh_tok and gh_repo:
-              import json, urllib.request
-              hdr_api = {"Authorization": f"Bearer {gh_tok}", "Accept": "application/vnd.github+json"}
-              try:
-                  req_r = urllib.request.Request(f"https://api.github.com/repos/{gh_repo}/releases?per_page=10", headers=hdr_api)
-                  with urllib.request.urlopen(req_r, timeout=15) as rr:
-                      rels_list = json.loads(rr.read().decode("utf-8", errors="replace"))
-                  for r_obj in (rels_list if isinstance(rels_list, list) else []):
-                      t_nm = str(r_obj.get("tag_name") or "")
-                      if t_nm.startswith("mail-suite-"):
-                          continue
-                      for ast in (r_obj.get("assets") or []):
-                          anm = str(ast.get("name") or "")
-                          aurl = str(ast.get("url") or "")
-                          if anm.lower().endswith(".zip") and aurl:
-                              dl_req = urllib.request.Request(aurl, headers={"Authorization": f"Bearer {gh_tok}", "Accept": "application/octet-stream"})
-                              dst_z = os.path.abspath("REL_INPUT_" + anm)
-                              with urllib.request.urlopen(dl_req, timeout=60) as dz_r, open(dst_z, "wb") as dz_f:
-                                  dz_f.write(dz_r.read())
-                              print("Downloaded ZIP from Release tag", t_nm, "->", dst_z)
-              except Exception as e_rel:
-                  print("Release asset check note:", e_rel)
-
           def extract_highest_version_bundle():
-              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_w_v18")]
+              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_w_build")]
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
                   m = re.search(r"_V(\d+)", bn)
-                  ver = int(m.group(1)) if m else 0
-                  is_rel = 1 if bn.startswith("REL_INPUT_") else 0
+                  v_num = int(m.group(1)) if m else 0
                   is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
-                  return (ver, is_rel, is_sb, os.path.getmtime(zp))
+                  return (v_num, is_sb, os.path.getmtime(zp))
               for z in sorted(all_zips, key=zip_rank, reverse=True):
                   try:
                       with zipfile.ZipFile(z) as zf:
@@ -188,25 +128,27 @@ jobs:
               return None
 
           targets = [
-              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "1_Mail_Studio_V18"),
-              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "2_Asad_Admin_V18"),
-              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "3_Mail_1B_V18"),
-              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "4_Baba_Mail_V18"),
-              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "5_Ruby_Mail_V18"),
-              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "6_DPAdmin_Pro_V18"),
-              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "7_Mail_Studio_Ultra_Max_V18"),
-              ("pc_suggested_asad_admin_ultra", "ultra_admin_app.py", ["ultra_admin_ui.html"], "8_Asad_Admin_Ultra_Max_V18"),
-              ("pc_client_mail_studio_dual", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "9_Mail_Studio_Dual_V18"),
-              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_Studio_V18"),
-              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Mail_1B_V18"),
-              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Baba_Mail_V18"),
-              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Ruby_Mail_V18"),
-              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Personal_Emerald_Mail_V18"),
+              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"1_Mail_Studio_V{ver}", True),
+              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], f"2_Asad_Admin_V{ver}", True),
+              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"3_Mail_1B_V{ver}", True),
+              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"4_Baba_Mail_V{ver}", True),
+              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"5_Ruby_Mail_V{ver}", True),
+              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], f"6_DPAdmin_Pro_V{ver}", True),
+              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"7_Mail_Studio_Ultra_Max_V{ver}", False),
+              ("pc_suggested_asad_admin_ultra", "ultra_admin_app.py", ["ultra_admin_ui.html"], f"8_Asad_Admin_Ultra_Max_V{ver}", False),
+              ("pc_client_mail_studio_dual", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"9_Mail_Studio_Dual_V{ver}", False),
+              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"Personal_Mail_Studio_V{ver}", True),
+              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"Personal_Mail_1B_V{ver}", True),
+              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"Personal_Baba_Mail_V{ver}", True),
+              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"Personal_Ruby_Mail_V{ver}", True),
+              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], f"Personal_Emerald_Mail_V{ver}", True),
           ]
-          for folder, entry_py, html_list, exe_name in targets:
+          for folder, entry_py, html_list, exe_name, is_req in targets:
               fdir = find_pc_dir(folder)
               if not fdir:
-                  raise RuntimeError(f"Missing PC folder: {folder}")
+                  if is_req:
+                      raise RuntimeError(f"Missing PC folder: {folder}")
+                  continue
               cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name]
               for h in html_list:
                   if os.path.exists(os.path.join(fdir, h)):
@@ -217,20 +159,21 @@ jobs:
               subprocess.run(cmd, cwd=fdir, check=True)
               shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(stage_exes, f"{exe_name}.exe"))
 
-          win_zip = os.path.join(out_zip_dir, "Windows_All_EXEs_V18.zip")
+          win_zip = os.path.join(out_zip_dir, f"Windows_All_EXEs_V{ver}.zip")
           with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
               for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
                   wz.write(ef, os.path.basename(ef))
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V18-Windows-ZIP
-          path: out_win_zip/Windows_All_EXEs_V18.zip
+          name: Mail-Studio-Windows-ZIP
+          path: out_win_zip/*.zip
 
   build-android-apks:
-    needs: [verify-and-clean-repo]
+    needs: [verify-firebase-and-version]
     runs-on: ubuntu-latest
     env:
-      AUTO_CLOUD_URL: ${{ needs.verify-and-clean-repo.outputs.auto_cloud_url }}
+      AUTO_CLOUD_URL: ${{ needs.verify-firebase-and-version.outputs.auto_cloud_url }}
+      SUITE_VER: ${{ needs.verify-firebase-and-version.outputs.suite_ver }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
@@ -244,7 +187,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
-      - name: Build Hardened V18 APKs (Encrypted Assets + Anti-MITM + R8) + Personal_Full_APKs_V18.zip
+      - name: Build All Hardened APKs (1..9 + Personal_Full_APKs_V${{ needs.verify-firebase-and-version.outputs.suite_ver }}.zip)
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -254,47 +197,22 @@ jobs:
           python3 - << 'EOF'
           import os, re, glob, shutil, zipfile, subprocess
 
-          work_root = os.path.abspath("_u_v18")
+          ver = (os.environ.get("SUITE_VER") or "18").strip()
+          work_root = os.path.abspath("_u_build")
           out_apks = os.path.abspath("out_apks")
           personal_stage = os.path.abspath("_personal_apks")
           os.makedirs(work_root, exist_ok=True)
           os.makedirs(out_apks, exist_ok=True)
           os.makedirs(personal_stage, exist_ok=True)
 
-          gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
-          gh_repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
-          if gh_tok and gh_repo:
-              import json, urllib.request
-              hdr_api = {"Authorization": f"Bearer {gh_tok}", "Accept": "application/vnd.github+json"}
-              try:
-                  req_r = urllib.request.Request(f"https://api.github.com/repos/{gh_repo}/releases?per_page=10", headers=hdr_api)
-                  with urllib.request.urlopen(req_r, timeout=15) as rr:
-                      rels_list = json.loads(rr.read().decode("utf-8", errors="replace"))
-                  for r_obj in (rels_list if isinstance(rels_list, list) else []):
-                      t_nm = str(r_obj.get("tag_name") or "")
-                      if t_nm.startswith("mail-suite-"):
-                          continue
-                      for ast in (r_obj.get("assets") or []):
-                          anm = str(ast.get("name") or "")
-                          aurl = str(ast.get("url") or "")
-                          if anm.lower().endswith(".zip") and aurl:
-                              dl_req = urllib.request.Request(aurl, headers={"Authorization": f"Bearer {gh_tok}", "Accept": "application/octet-stream"})
-                              dst_z = os.path.abspath("REL_INPUT_" + anm)
-                              with urllib.request.urlopen(dl_req, timeout=60) as dz_r, open(dst_z, "wb") as dz_f:
-                                  dz_f.write(dz_r.read())
-                              print("Downloaded ZIP from Release tag", t_nm, "->", dst_z)
-              except Exception as e_rel:
-                  print("Release asset check note:", e_rel)
-
           def extract_highest_version_bundle():
-              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_u_v18")]
+              all_zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith("_u_build")]
               def zip_rank(zp):
                   bn = os.path.basename(zp).upper()
                   m = re.search(r"_V(\d+)", bn)
-                  ver = int(m.group(1)) if m else 0
-                  is_rel = 1 if bn.startswith("REL_INPUT_") else 0
+                  v_num = int(m.group(1)) if m else 0
                   is_sb = 1 if "SOURCE_BUNDLE" in bn or "MAIL_STUDIO" in bn else 0
-                  return (ver, is_rel, is_sb, os.path.getmtime(zp))
+                  return (v_num, is_sb, os.path.getmtime(zp))
               for z in sorted(all_zips, key=zip_rank, reverse=True):
                   try:
                       with zipfile.ZipFile(z) as zf:
@@ -328,29 +246,31 @@ jobs:
               return None
 
           top_targets = [
-              ("android_client_mail_studio", "1_Mail_Studio_V18.apk"),
-              ("android_ultra_admin_panel", "2_Asad_Admin_V18.apk"),
-              ("android_client_mail_studio_1b", "3_Mail_1B_V18.apk"),
-              ("android_client_baba_mail", "4_Baba_Mail_V18.apk"),
-              ("android_client_ruby_mail", "5_Ruby_Mail_V18.apk"),
-              ("android_dpadmin_pro", "6_DPAdmin_Pro_V18.apk"),
-              ("android_suggested_mail_studio_ultra", "7_Mail_Studio_Ultra_Max_V18.apk"),
-              ("android_suggested_asad_admin_ultra", "8_Asad_Admin_Ultra_Max_V18.apk"),
-              ("android_client_mail_studio_dual", "9_Mail_Studio_Dual_V18.apk"),
+              ("android_client_mail_studio", f"1_Mail_Studio_V{ver}.apk", True),
+              ("android_ultra_admin_panel", f"2_Asad_Admin_V{ver}.apk", True),
+              ("android_client_mail_studio_1b", f"3_Mail_1B_V{ver}.apk", True),
+              ("android_client_baba_mail", f"4_Baba_Mail_V{ver}.apk", True),
+              ("android_client_ruby_mail", f"5_Ruby_Mail_V{ver}.apk", True),
+              ("android_dpadmin_pro", f"6_DPAdmin_Pro_V{ver}.apk", True),
+              ("android_suggested_mail_studio_ultra", f"7_Mail_Studio_Ultra_Max_V{ver}.apk", False),
+              ("android_suggested_asad_admin_ultra", f"8_Asad_Admin_Ultra_Max_V{ver}.apk", False),
+              ("android_client_mail_studio_dual", f"9_Mail_Studio_Dual_V{ver}.apk", False),
           ]
           personal_targets = [
-              ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
-              ("android_personal_mail_studio_1b", "Mail_1B_Personal.apk"),
-              ("android_personal_baba_mail", "Baba_Mail_Personal.apk"),
-              ("android_personal_ruby_original", "Ruby_Mail_Personal.apk"),
-              ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk"),
-              ("android_admin_mail_panel", "Asad_Admin_Upgrade.apk"),
+              ("android_personal_mail_studio", "Mail_Studio_Personal.apk", True),
+              ("android_personal_mail_studio_1b", "Mail_1B_Personal.apk", True),
+              ("android_personal_baba_mail", "Baba_Mail_Personal.apk", True),
+              ("android_personal_ruby_original", "Ruby_Mail_Personal.apk", True),
+              ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk", True),
+              ("android_admin_mail_panel", "Asad_Admin_Upgrade.apk", True),
           ]
 
-          def build_one(folder, out_path):
+          def build_one(folder, out_path, is_req=True):
               adir = find_dir(folder)
               if not adir:
-                  raise RuntimeError(f"Missing Android folder: {folder}")
+                  if is_req:
+                      raise RuntimeError(f"Missing Android folder: {folder}")
+                  return
               print("Building:", os.path.basename(out_path))
               res = subprocess.run(["gradle", "assembleRelease"], cwd=adir, capture_output=True, text=True)
               if res.returncode != 0:
@@ -362,31 +282,37 @@ jobs:
               apks = sorted(glob.glob(os.path.join(adir, "app/build/outputs/apk/**/*.apk"), recursive=True))
               shutil.copy2(apks[0], out_path)
 
-          for folder, fn in top_targets:
-              build_one(folder, os.path.join(out_apks, fn))
-          for folder, fn in personal_targets:
-              build_one(folder, os.path.join(personal_stage, fn))
+          for folder, fn, is_req in top_targets:
+              build_one(folder, os.path.join(out_apks, fn), is_req)
+          for folder, fn, is_req in personal_targets:
+              build_one(folder, os.path.join(personal_stage, fn), is_req)
 
-          pers_zip = os.path.join(out_apks, "Personal_Full_APKs_V18.zip")
+          pers_zip = os.path.join(out_apks, f"Personal_Full_APKs_V{ver}.zip")
           with zipfile.ZipFile(pers_zip, "w", zipfile.ZIP_DEFLATED) as pz:
               for pf in sorted(glob.glob(os.path.join(personal_stage, "*.apk"))):
                   pz.write(pf, os.path.basename(pf))
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: Mail-Studio-V18-Android-APKs
+          name: Mail-Studio-Android-APKs
           path: |
             out_apks/*.apk
             out_apks/*.zip
 
   publish-clean-release:
-    needs: [build-windows-exes-zip, build-android-apks]
+    needs: [verify-firebase-and-version, build-windows-exes-zip, build-android-apks]
     runs-on: ubuntu-latest
+    env:
+      SUITE_VER: ${{ needs.verify-firebase-and-version.outputs.suite_ver }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
       - uses: actions/download-artifact@v4
         with:
           path: rel
-      - name: Automatically Delete Old Cluttered GitHub Releases & Old Tags
+      - name: Delete Old Cluttered GitHub Releases & Old Tags
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -423,12 +349,74 @@ jobs:
                       print("Deleted old tag:", tname)
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mail-suite-v18-${{ github.run_number }}
+          tag_name: mail-suite-v${{ needs.verify-firebase-and-version.outputs.suite_ver }}-${{ github.run_number }}
           target_commitish: ${{ github.event.repository.default_branch }}
-          name: "Mail Studio, Asad Admin & DPAdmin Pro V18 Hardened Release #${{ github.run_number }}"
+          name: "Mail Studio, Asad Admin & DPAdmin Pro V${{ needs.verify-firebase-and-version.outputs.suite_ver }} Hardened Release #${{ github.run_number }}"
           files: |
-            rel/Mail-Studio-V18-Android-APKs/*.apk
-            rel/Mail-Studio-V18-Android-APKs/*.zip
-            rel/Mail-Studio-V18-Windows-ZIP/Windows_All_EXEs_V18.zip
+            rel/Mail-Studio-Android-APKs/*.apk
+            rel/Mail-Studio-Android-APKs/*.zip
+            rel/Mail-Studio-Windows-ZIP/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Clean Older SOURCE_BUNDLE ZIPs After Release & Mark Green Checkmark Status
+        env:
+          BRANCH_NAME: ${{ github.event.repository.default_branch }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        shell: python
+        run: |
+          import json, os, re, zipfile, subprocess, urllib.request
+
+          def is_valid_suite_zip(zp):
+              try:
+                  with zipfile.ZipFile(zp) as zf:
+                      names = zf.namelist()
+                      return any("pc_client_mail_studio" in n for n in names) and any("android_client_mail_studio" in n for n in names)
+              except Exception:
+                  return False
+
+          root_zips = [f for f in os.listdir(".") if os.path.isfile(f) and f.lower().endswith(".zip") and is_valid_suite_zip(f)]
+          def zip_rank(fn):
+              m = re.search(r"_V(\d+)", fn.upper())
+              ver = int(m.group(1)) if m else 0
+              is_sb = 1 if "SOURCE_BUNDLE" in fn.upper() else 0
+              return (ver, is_sb, os.path.getmtime(fn), fn)
+
+          if len(root_zips) > 1:
+              best_zip = sorted(root_zips, key=zip_rank, reverse=True)[0]
+              to_delete = [f for f in root_zips if f != best_zip]
+              if to_delete:
+                  subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+                  subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
+                  subprocess.run(["git", "rm", "-f", "--ignore-unmatch", *to_delete], check=True)
+                  st = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
+                  if st:
+                      subprocess.run(["git", "commit", "-m", f"chore: keep latest {best_zip} [skip ci]"], check=True)
+                      branch = os.environ.get("BRANCH_NAME") or "main"
+                      if subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], check=False).returncode == 0:
+                          new_sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+                          tok = os.environ.get("GITHUB_TOKEN", "")
+                          repo = os.environ.get("REPO", "")
+                          run_id = os.environ.get("RUN_ID", "")
+                          if tok and repo and new_sha:
+                              payload = json.dumps({
+                                  "state": "success",
+                                  "context": "Mail Studio Release Published",
+                                  "description": f"Published clean release from {best_zip}",
+                                  "target_url": f"https://github.com/{repo}/actions/runs/{run_id}",
+                              }).encode("utf-8")
+                              req = urllib.request.Request(
+                                  f"https://api.github.com/repos/{repo}/statuses/{new_sha}",
+                                  data=payload,
+                                  headers={
+                                      "Authorization": f"Bearer {tok}",
+                                      "Accept": "application/vnd.github+json",
+                                      "Content-Type": "application/json",
+                                  },
+                                  method="POST",
+                              )
+                              try:
+                                  urllib.request.urlopen(req, timeout=10).read()
+                              except Exception as e:
+                                  print("Status post note:", e)
