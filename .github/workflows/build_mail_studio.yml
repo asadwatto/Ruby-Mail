@@ -248,7 +248,7 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
           if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            (yes 2>/dev/null || true) | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
           python3 - << 'EOF'
           import os, re, glob, shutil, zipfile, subprocess
@@ -312,6 +312,10 @@ jobs:
                   txt = open(jf, "r", encoding="utf-8").read()
                   if auto_url.startswith("https://") and "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
                       open(jf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
+              for bgf in glob.glob(os.path.join(root_scan, "**/app/build.gradle"), recursive=True):
+                  btxt = open(bgf, "r", encoding="utf-8").read()
+                  if "proguard-android.txt" in btxt:
+                      open(bgf, "w", encoding="utf-8").write(btxt.replace("proguard-android.txt", "proguard-android-optimize.txt"))
 
           def find_dir(folder_name):
               for sr in ([work_root, "."] if extracted else ["."]):
@@ -346,7 +350,9 @@ jobs:
               if not adir:
                   raise RuntimeError(f"Missing Android folder: {folder}")
               print("Building:", os.path.basename(out_path))
-              res = subprocess.run(["gradle", "assembleRelease", "-x", "lint", "-x", "lintVitalRelease"], cwd=adir, capture_output=True, text=True)
+              res = subprocess.run(["gradle", "assembleRelease"], cwd=adir, capture_output=True, text=True)
+              if res.returncode != 0:
+                  res = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=adir, capture_output=True, text=True)
               if res.returncode != 0:
                   print(res.stdout[-3500:])
                   print(res.stderr[-3500:])
