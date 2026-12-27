@@ -9,25 +9,57 @@ on:
 
 permissions:
   contents: write
+  actions: write
   statuses: write
 
 jobs:
-  verify-firebase-and-version:
+  build-and-publish-release:
     if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'mail-suite-')
     runs-on: ubuntu-latest
-    outputs:
-      auto_cloud_url: ${{ steps.prov.outputs.auto_cloud_url }}
-      suite_ver: ${{ steps.prov.outputs.suite_ver }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
-      - name: Detect Clean SOURCE_BUNDLE_V1.zip & Verify Live Firebase
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Purge Old Artifacts (Free Account Quota) & Verify Live Firebase
         id: prov
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         shell: python
         run: |
-          import os, re, zipfile, urllib.request
+          import json, os, urllib.request
+          token = os.environ.get("GITHUB_TOKEN", "")
+          repo = os.environ.get("REPO", "")
+          hdrs = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+          # Free up artifact storage quota on this repo automatically
+          try:
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/artifacts?per_page=100", headers=hdrs)
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  data = json.loads(r.read().decode("utf-8", "replace"))
+                  for art in data.get("artifacts", []):
+                      aid = art.get("id")
+                      if aid:
+                          dreq = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/artifacts/{aid}", headers=hdrs, method="DELETE")
+                          try: urllib.request.urlopen(dreq, timeout=10)
+                          except Exception: pass
+          except Exception as e:
+              print("Artifact cleanup note:", e)
+
           fb_url = "https://asad-admin-8dc04-default-rtdb.firebaseio.com"
           try:
               req = urllib.request.Request(fb_url + "/.json?shallow=true", headers={"Accept": "application/json"})
@@ -36,28 +68,13 @@ jobs:
                       print("Verified live Firebase RTDB:", fb_url)
           except Exception as e:
               print("Using primary Firebase URL:", fb_url, e)
+
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_f:
               out_f.write(f"auto_cloud_url={fb_url}\n")
-              out_f.write("suite_ver=1\n")
 
-  build-android-apks:
-    needs: [verify-firebase-and-version]
-    runs-on: ubuntu-latest
-    env:
-      AUTO_CLOUD_URL: ${{ needs.verify-firebase-and-version.outputs.auto_cloud_url }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 1
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.5'
-      - name: Build 7 Front-Facing Main APKs + All_In_One_Suite_APKs_V1.zip
+      - name: Build 7 Front-Facing Main APKs + All_In_One_Suite_APKs_V1.zip (Zero Artifact Quota Used)
+        env:
+          AUTO_CLOUD_URL: ${{ steps.prov.outputs.auto_cloud_url }}
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -167,25 +184,12 @@ jobs:
           with zipfile.ZipFile(suite_zip, "w", zipfile.ZIP_DEFLATED) as sz:
               for f in sorted(glob.glob(os.path.join(extra_stage, "*.apk"))):
                   sz.write(f, os.path.basename(f))
-          EOF
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Mail-Studio-Android-Release
-          path: |
-            out_main_apks/*.apk
-            out_main_apks/All_In_One_Suite_APKs_V1.zip
 
-  publish-clean-release:
-    needs: [verify-firebase-and-version, build-android-apks]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 1
-      - uses: actions/download-artifact@v4
-        with:
-          path: rel
+          # Remove temporary build directories before git cleanup step
+          shutil.rmtree(work_root, ignore_errors=True)
+          shutil.rmtree(extra_stage, ignore_errors=True)
+          EOF
+
       - name: Delete Old Cluttered GitHub Releases & Old Tags
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -212,28 +216,33 @@ jobs:
                   if rid: api("DELETE", f"/releases/{rid}")
                   if tname.startswith("mail-suite-") or tname.lower() == "input":
                       api("DELETE", f"/git/refs/tags/{tname}")
-      - uses: softprops/action-gh-release@v2
+
+      - name: Publish Direct GitHub Release (Bypasses Artifact Storage Quota)
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: mail-suite-v1-${{ github.run_number }}
           target_commitish: ${{ github.event.repository.default_branch }}
           name: "Mail Studio Suite V1.0 Clean Release #${{ github.run_number }}"
           files: |
-            rel/Mail-Studio-Android-Release/Mail_Studio.apk
-            rel/Mail-Studio-Android-Release/Baba_Mail.apk
-            rel/Mail-Studio-Android-Release/Ruby_Mail.apk
-            rel/Mail-Studio-Android-Release/Emerald_Mail.apk
-            rel/Mail-Studio-Android-Release/Asad_Admin.apk
-            rel/Mail-Studio-Android-Release/Admin_Pro.apk
-            rel/Mail-Studio-Android-Release/API_Vault.apk
-            rel/Mail-Studio-Android-Release/All_In_One_Suite_APKs_V1.zip
+            out_main_apks/Mail_Studio.apk
+            out_main_apks/Baba_Mail.apk
+            out_main_apks/Ruby_Mail.apk
+            out_main_apks/Emerald_Mail.apk
+            out_main_apks/Asad_Admin.apk
+            out_main_apks/Admin_Pro.apk
+            out_main_apks/API_Vault.apk
+            out_main_apks/All_In_One_Suite_APKs_V1.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Clean Old Cluttered Repo Files & Preserve Clean SOURCE_BUNDLE_V1.zip
         env:
           BRANCH_NAME: ${{ github.event.repository.default_branch }}
         shell: python
         run: |
           import os, re, shutil, zipfile, subprocess
+
+          shutil.rmtree("out_main_apks", ignore_errors=True)
 
           def bundle_epoch(fn):
               try:
@@ -261,13 +270,11 @@ jobs:
               if winner != "SOURCE_BUNDLE_V1.zip":
                   shutil.copy2(winner, "SOURCE_BUNDLE_V1.zip")
               keep_set = {".git", ".github", "SOURCE_BUNDLE_V1.zip", "DPAdmin_Embed_SDK_For_Your_Apps_V1.zip"}
-              removed = []
               for item in os.listdir("."):
                   if item not in keep_set:
                       subprocess.run(["git", "rm", "-rf", "--ignore-unmatch", item], check=False)
                       if os.path.isdir(item): shutil.rmtree(item, ignore_errors=True)
                       elif os.path.exists(item): os.remove(item)
-                      removed.append(item)
               subprocess.run(["git", "add", "SOURCE_BUNDLE_V1.zip", ".github"], check=False)
               if subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip():
                   subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
