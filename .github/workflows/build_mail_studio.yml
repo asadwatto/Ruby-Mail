@@ -1,4 +1,4 @@
-ame: Build Mail Studio Suite Final V1.0 Clean Release
+name: Build Mail Studio Suite Final V1.0 Clean Release
 
 on:
   push:
