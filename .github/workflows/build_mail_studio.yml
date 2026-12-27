@@ -105,8 +105,15 @@ jobs:
                   os.remove(html_asset)
               for jf in glob.glob(os.path.join(rs, "**/EnterpriseCloud.java"), recursive=True):
                   txt = open(jf, "r", encoding="utf-8").read()
+                  changed = False
                   if auto_url.startswith("https://") and "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
-                      open(jf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
+                      txt = txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url)
+                      changed = True
+                  if '"application/json", null)' in txt:
+                      txt = txt.replace('"application/json", null)', '"application/json", false)')
+                      changed = True
+                  if changed:
+                      open(jf, "w", encoding="utf-8").write(txt)
 
           def find_proj(folder):
               for rs in roots:
