@@ -3,8 +3,6 @@ name: Build Mail Studio Suite Final V1.0 Clean Release
 on:
   push:
     branches: [ main, master ]
-  release:
-    types: [ published, edited ]
   workflow_dispatch:
 
 permissions:
@@ -13,9 +11,115 @@ permissions:
   statuses: write
 
 jobs:
-  build-and-publish-release:
-    if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'mail-suite-')
+  prepare-clean-release:
     runs-on: ubuntu-latest
+    outputs:
+      auto_cloud_url: ${{ steps.prep.outputs.auto_cloud_url }}
+      release_tag: ${{ steps.prep.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+
+      - name: Purge Old Artifacts, Delete Old Releases & Create Clean Release Tag
+        id: prep
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_NO: ${{ github.run_number }}
+          DEF_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: python
+        run: |
+          import json, os, urllib.request
+
+          token = os.environ.get("GITHUB_TOKEN", "")
+          repo = os.environ.get("REPO", "")
+          run_no = os.environ.get("RUN_NO", "1")
+          branch = os.environ.get("DEF_BRANCH") or "main"
+          hdrs = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          def api(method, path, payload=None):
+              data = json.dumps(payload).encode("utf-8") if payload is not None else None
+              h = dict(hdrs)
+              if data is not None:
+                  h["Content-Type"] = "application/json"
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}{path}", data=data, headers=h, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      body = r.read().decode("utf-8", "replace")
+                      return r.status, (json.loads(body) if body.strip().startswith(("[", "{")) else {})
+              except Exception as e:
+                  print("API note:", method, path, e)
+                  return 0, {}
+
+          # 1. Free up GitHub Actions Artifact quota automatically
+          st_a, arts = api("GET", "/actions/artifacts?per_page=100")
+          if st_a == 200 and isinstance(arts, dict):
+              for art in arts.get("artifacts", []):
+                  aid = art.get("id")
+                  if aid:
+                      api("DELETE", f"/actions/artifacts/{aid}")
+
+          # 2. Delete old cluttered GitHub Releases & old tags
+          st_r, rels = api("GET", "/releases?per_page=100")
+          if st_r == 200 and isinstance(rels, list):
+              for rel in rels:
+                  rid = rel.get("id")
+                  tname = str(rel.get("tag_name") or "")
+                  if rid:
+                      api("DELETE", f"/releases/{rid}")
+                  if tname.startswith("mail-suite-") or tname.startswith("v1.0-") or tname.lower() == "input":
+                      api("DELETE", f"/git/refs/tags/{tname}")
+
+          # 3. Create single clean GitHub Release upfront (zero artifact storage used!)
+          tag_name = f"mail-suite-v1-{run_no}"
+          rel_payload = {
+              "tag_name": tag_name,
+              "target_commitish": branch,
+              "name": f"Mail Studio Suite V1.0 Clean Release #{run_no}",
+              "body": (
+                  "### Mail Studio Suite V1.0 Clean Release\n"
+                  "- **7 Main Android APKs**: `Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `API_Vault.apk`\n"
+                  "- **Extra & Personal Android APKs ZIP**: `All_In_One_Suite_APKs_V1.zip`\n"
+                  "- **All Windows PC EXEs ZIP**: `Windows_All_EXEs_V1.zip`\n"
+                  "- **Full Source & Data Bundle ZIP**: `SOURCE_BUNDLE_V1.zip`"
+              ),
+              "draft": False,
+              "prerelease": False,
+          }
+          st_c, created = api("POST", "/releases", rel_payload)
+          if st_c not in (200, 201):
+              raise RuntimeError(f"Failed to create GitHub Release {tag_name}: status={st_c}")
+          print("Created clean release:", tag_name, "id=", created.get("id"))
+
+          # 4. Verify live Firebase RTDB
+          fb_url = "https://asad-admin-8dc04-default-rtdb.firebaseio.com"
+          try:
+              req = urllib.request.Request(fb_url + "/.json?shallow=true", headers={"Accept": "application/json"})
+              with urllib.request.urlopen(req, timeout=10) as r:
+                  if r.status == 200:
+                      print("Verified live Firebase RTDB:", fb_url)
+          except Exception as e:
+              print("Using primary Firebase URL:", fb_url, e)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_f:
+              out_f.write(f"auto_cloud_url={fb_url}\n")
+              out_f.write(f"release_tag={tag_name}\n")
+
+  build-android-and-data-zip:
+    needs: [prepare-clean-release]
+    runs-on: ubuntu-latest
+    env:
+      AUTO_CLOUD_URL: ${{ needs.prepare-clean-release.outputs.auto_cloud_url }}
+      RELEASE_TAG: ${{ needs.prepare-clean-release.outputs.release_tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,50 +135,7 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Purge Old Artifacts (Free Account Quota) & Verify Live Firebase
-        id: prov
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-        shell: python
-        run: |
-          import json, os, urllib.request
-          token = os.environ.get("GITHUB_TOKEN", "")
-          repo = os.environ.get("REPO", "")
-          hdrs = {
-              "Authorization": f"Bearer {token}",
-              "Accept": "application/vnd.github+json",
-              "X-GitHub-Api-Version": "2022-11-28",
-          }
-          # Free up artifact storage quota on this repo automatically
-          try:
-              req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/artifacts?per_page=100", headers=hdrs)
-              with urllib.request.urlopen(req, timeout=15) as r:
-                  data = json.loads(r.read().decode("utf-8", "replace"))
-                  for art in data.get("artifacts", []):
-                      aid = art.get("id")
-                      if aid:
-                          dreq = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/artifacts/{aid}", headers=hdrs, method="DELETE")
-                          try: urllib.request.urlopen(dreq, timeout=10)
-                          except Exception: pass
-          except Exception as e:
-              print("Artifact cleanup note:", e)
-
-          fb_url = "https://asad-admin-8dc04-default-rtdb.firebaseio.com"
-          try:
-              req = urllib.request.Request(fb_url + "/.json?shallow=true", headers={"Accept": "application/json"})
-              with urllib.request.urlopen(req, timeout=10) as r:
-                  if r.status == 200:
-                      print("Verified live Firebase RTDB:", fb_url)
-          except Exception as e:
-              print("Using primary Firebase URL:", fb_url, e)
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_f:
-              out_f.write(f"auto_cloud_url={fb_url}\n")
-
-      - name: Build 7 Front-Facing Main APKs + All_In_One_Suite_APKs_V1.zip (Zero Artifact Quota Used)
-        env:
-          AUTO_CLOUD_URL: ${{ steps.prov.outputs.auto_cloud_url }}
+      - name: Build 7 Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip & Upload Direct to Release
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -82,7 +143,7 @@ jobs:
             (yes 2>/dev/null || true) | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
           python3 - << 'EOF'
-          import os, re, glob, shutil, zipfile, subprocess
+          import os, re, time, glob, shutil, zipfile, subprocess
 
           work_root = os.path.abspath("_u_build")
           out_main = os.path.abspath("out_main_apks")
@@ -115,31 +176,42 @@ jobs:
               return False
 
           extracted = extract_best_bundle()
-          roots = [work_root, "."] if extracted else ["."]
+          src_root = work_root if extracted else os.path.abspath(".")
+
+          # Ensure clean Java & workflow inside work_root before packing full data SOURCE_BUNDLE_V1.zip
+          for html_asset in glob.glob(os.path.join(src_root, "**/src/main/assets/*.html"), recursive=True):
+              os.remove(html_asset)
+          for jf in glob.glob(os.path.join(src_root, "**/EnterpriseCloud.java"), recursive=True):
+              txt = open(jf, "r", encoding="utf-8").read()
+              if '"application/json", null)' in txt:
+                  open(jf, "w", encoding="utf-8").write(txt.replace('"application/json", null)', '"application/json", false)'))
+
+          if os.path.exists(".github/workflows/build_mail_studio.yml") and extracted:
+              wf_dst = os.path.join(work_root, ".github/workflows/build_mail_studio.yml")
+              os.makedirs(os.path.dirname(wf_dst), exist_ok=True)
+              shutil.copy2(".github/workflows/build_mail_studio.yml", wf_dst)
+
+          # Pack the complete Full Data & Source ZIP (SOURCE_BUNDLE_V1.zip) for the GitHub Release!
+          full_data_zip = os.path.join(out_main, "SOURCE_BUNDLE_V1.zip")
+          with zipfile.ZipFile(full_data_zip, "w", zipfile.ZIP_DEFLATED) as dz:
+              for r_dir, d_names, f_names in os.walk(src_root):
+                  d_names[:] = [d for d in d_names if d not in (".git", "_u_build", "out_main_apks", "_extra_apks", "build", ".gradle")]
+                  for fn in sorted(f_names):
+                      if fn.endswith(".zip") and r_dir == src_root:
+                          continue
+                      fp = os.path.join(r_dir, fn)
+                      rel = os.path.relpath(fp, src_root)
+                      dz.write(fp, rel)
+          print(f"Packed full data SOURCE_BUNDLE_V1.zip ({os.path.getsize(full_data_zip):,} bytes)")
+
+          # Now provision live Firebase URL into EnterpriseCloud.java for APK compilation
           auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
-          for rs in roots:
-              for html_asset in glob.glob(os.path.join(rs, "**/src/main/assets/*.html"), recursive=True):
-                  os.remove(html_asset)
-              for jf in glob.glob(os.path.join(rs, "**/EnterpriseCloud.java"), recursive=True):
+          if auto_url.startswith("https://"):
+              for jf in glob.glob(os.path.join(src_root, "**/EnterpriseCloud.java"), recursive=True):
                   txt = open(jf, "r", encoding="utf-8").read()
-                  changed = False
-                  if auto_url.startswith("https://") and "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
-                      txt = txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url)
-                      changed = True
-                  if '"application/json", null)' in txt:
-                      txt = txt.replace('"application/json", null)', '"application/json", false)')
-                      changed = True
-                  if changed:
-                      open(jf, "w", encoding="utf-8").write(txt)
+                  if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
+                      open(jf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
 
-          def find_proj(folder):
-              for rs in roots:
-                  cand = os.path.join(rs, folder)
-                  if os.path.exists(os.path.join(cand, "app", "build.gradle")):
-                      return os.path.abspath(cand)
-              return None
-
-          # 7 Front-Facing Main Release APKs
           main_7_targets = [
               ("android_client_mail_studio", "Mail_Studio.apk"),
               ("android_client_baba_mail", "Baba_Mail.apk"),
@@ -150,7 +222,6 @@ jobs:
               ("android_asad_mail_api_vault", "API_Vault.apk"),
           ]
 
-          # Extra & Personal APKs -> All_In_One_Suite_APKs_V1.zip
           extra_suite_targets = [
               ("android_client_mail_studio_1b", "Mail_1B.apk"),
               ("android_client_mail_studio_dual", "Mail_Studio_Dual.apk"),
@@ -164,9 +235,9 @@ jobs:
           ]
 
           def build_apk(folder, dest_path):
-              pdir = find_proj(folder)
-              if not pdir:
-                  raise RuntimeError(f"Missing project folder: {folder}")
+              pdir = os.path.join(src_root, folder)
+              if not os.path.exists(os.path.join(pdir, "app", "build.gradle")):
+                  raise RuntimeError(f"Missing Android folder: {folder}")
               print("Building:", os.path.basename(dest_path))
               r = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=pdir, capture_output=True, text=True)
               if r.returncode != 0:
@@ -185,64 +256,193 @@ jobs:
               for f in sorted(glob.glob(os.path.join(extra_stage, "*.apk"))):
                   sz.write(f, os.path.basename(f))
 
-          # Remove temporary build directories before git cleanup step
-          shutil.rmtree(work_root, ignore_errors=True)
-          shutil.rmtree(extra_stage, ignore_errors=True)
+          # Upload 7 Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip directly to Release
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPO"]
+          to_upload = sorted(glob.glob(os.path.join(out_main, "*.apk"))) + [suite_zip, full_data_zip]
+          for fpath in to_upload:
+              for attempt in range(1, 4):
+                  print(f"Uploading {os.path.basename(fpath)} to Release {tag} (attempt {attempt})...")
+                  up = subprocess.run(["gh", "release", "upload", tag, fpath, "--clobber", "--repo", repo], capture_output=True, text=True)
+                  if up.returncode == 0:
+                      break
+                  print("Upload retry note:", up.stderr)
+                  time.sleep(3 * attempt)
+              else:
+                  raise RuntimeError(f"Failed to upload {fpath} to release {tag}")
           EOF
 
-      - name: Delete Old Cluttered GitHub Releases & Old Tags
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-        shell: python
-        run: |
-          import json, os, urllib.request
-          token = os.environ.get("GITHUB_TOKEN", "")
-          repo = os.environ.get("REPO", "")
-          hdrs = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-          def api(method, path):
-              req = urllib.request.Request(f"https://api.github.com/repos/{repo}{path}", headers=hdrs, method=method)
-              try:
-                  with urllib.request.urlopen(req, timeout=15) as r:
-                      b = r.read().decode("utf-8", "replace")
-                      return r.status, (json.loads(b) if b.strip().startswith(("[", "{")) else {})
-              except Exception:
-                  return 0, {}
-          st, rels = api("GET", "/releases?per_page=100")
-          if st == 200 and isinstance(rels, list):
-              for rel in rels:
-                  rid = rel.get("id")
-                  tname = str(rel.get("tag_name") or "")
-                  if rid: api("DELETE", f"/releases/{rid}")
-                  if tname.startswith("mail-suite-") or tname.lower() == "input":
-                      api("DELETE", f"/git/refs/tags/{tname}")
-
-      - name: Publish Direct GitHub Release (Bypasses Artifact Storage Quota)
-        uses: softprops/action-gh-release@v2
+  build-windows-exes-zip:
+    needs: [prepare-clean-release]
+    runs-on: windows-latest
+    env:
+      AUTO_CLOUD_URL: ${{ needs.prepare-clean-release.outputs.auto_cloud_url }}
+      RELEASE_TAG: ${{ needs.prepare-clean-release.outputs.release_tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
         with:
-          tag_name: mail-suite-v1-${{ github.run_number }}
-          target_commitish: ${{ github.event.repository.default_branch }}
-          name: "Mail Studio Suite V1.0 Clean Release #${{ github.run_number }}"
-          files: |
-            out_main_apks/Mail_Studio.apk
-            out_main_apks/Baba_Mail.apk
-            out_main_apks/Ruby_Mail.apk
-            out_main_apks/Emerald_Mail.apk
-            out_main_apks/Asad_Admin.apk
-            out_main_apks/Admin_Pro.apk
-            out_main_apks/API_Vault.apk
-            out_main_apks/All_In_One_Suite_APKs_V1.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
 
-      - name: Clean Old Cluttered Repo Files & Preserve Clean SOURCE_BUNDLE_V1.zip
-        env:
-          BRANCH_NAME: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build All 16 Windows PC EXEs Into Windows_All_EXEs_V1.zip & Upload Direct to Release
         shell: python
         run: |
-          import os, re, shutil, zipfile, subprocess
+          import os, re, sys, time, glob, shutil, zipfile, subprocess
+          from concurrent.futures import ThreadPoolExecutor, as_completed
 
-          shutil.rmtree("out_main_apks", ignore_errors=True)
+          subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
+
+          work_root = os.path.abspath("_w_build")
+          stage_exes = os.path.abspath("_stage_exes")
+          out_win = os.path.abspath("out_win_zip")
+          os.makedirs(work_root, exist_ok=True)
+          os.makedirs(stage_exes, exist_ok=True)
+          os.makedirs(out_win, exist_ok=True)
+
+          def extract_best_bundle():
+              zips = [z for z in glob.glob("*.zip") if os.path.isfile(z)]
+              def rank(zp):
+                  epoch = 1
+                  try:
+                      with zipfile.ZipFile(zp) as zf:
+                          if not any("pc_client_mail_studio" in n for n in zf.namelist()):
+                              return (-1, 0)
+                          if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
+                              raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore")
+                              m = re.search(r"FINAL_EPOCH=(\d+)", raw)
+                              if m: epoch = int(m.group(1))
+                  except Exception:
+                      return (-1, 0)
+                  return (epoch, os.path.getmtime(zp))
+              valid = [z for z in sorted(zips, key=rank, reverse=True) if rank(z)[0] >= 0]
+              if valid:
+                  with zipfile.ZipFile(valid[0]) as zf:
+                      zf.extractall(work_root)
+                  print("Extracted bundle for Windows EXEs:", valid[0])
+                  return True
+              return False
+
+          extracted = extract_best_bundle()
+          src_root = work_root if extracted else os.path.abspath(".")
+
+          # Auto-heal pc_client_emerald_mail if building from an older bundle
+          em_pc = os.path.join(src_root, "pc_client_emerald_mail")
+          rb_pc = os.path.join(src_root, "pc_client_ruby_mail")
+          if not os.path.exists(em_pc) and os.path.exists(rb_pc):
+              shutil.copytree(rb_pc, em_pc)
+          if os.path.exists(em_pc):
+              em_py = os.path.join(em_pc, "mail_app.py")
+              if not os.path.exists(em_py) or os.path.getsize(em_py) == 0:
+                  raw_rb = open(os.path.join(rb_pc, "mail_app.py"), "r", encoding="utf-8").read()
+                  raw_em = raw_rb.replace('APP_LABEL = "Ruby Mail"', 'APP_LABEL = "Emerald Mail"').replace('APP_MODE_FIXED = "ruby"', 'APP_MODE_FIXED = "emerald"').replace("client_ruby_final_v1", "client_emerald_final_v1")
+                  open(em_py, "w", encoding="utf-8").write(raw_em)
+
+          auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
+          if auto_url.startswith("https://"):
+              for pyf in glob.glob(os.path.join(src_root, "**/enterprise_core.py"), recursive=True):
+                  txt = open(pyf, "r", encoding="utf-8").read()
+                  if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
+                      open(pyf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
+
+          targets = [
+              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio", True),
+              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail", True),
+              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
+              ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
+              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin", True),
+              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "Admin_Pro", True),
+              ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault", True),
+              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B", False),
+              ("pc_client_mail_studio_dual", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Dual", False),
+              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Ultra", False),
+              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal", True),
+              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B_Personal", True),
+              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_Personal", True),
+              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_Personal", True),
+              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_Personal", True),
+              ("pc_admin_mail_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin_Personal", False),
+          ]
+
+          def build_single_exe(item):
+              folder, entry_py, html_list, exe_name, is_req = item
+              fdir = os.path.join(src_root, folder)
+              if not os.path.exists(os.path.join(fdir, entry_py)):
+                  if is_req:
+                      raise RuntimeError(f"Missing PC folder or entry: {folder}/{entry_py}")
+                  return None
+              cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name]
+              for h in html_list:
+                  if os.path.exists(os.path.join(fdir, h)):
+                      cmd += ["--add-data", f"{h};."]
+              if os.path.exists(os.path.join(fdir, "app_icon.ico")):
+                  cmd += ["--icon", "app_icon.ico"]
+              cmd.append(entry_py)
+              res = subprocess.run(cmd, cwd=fdir, capture_output=True, text=True)
+              if res.returncode != 0:
+                  print(res.stdout[-2500:], res.stderr[-2500:])
+                  raise RuntimeError(f"PyInstaller failed for {exe_name}")
+              built_exe = os.path.join(fdir, "dist", f"{exe_name}.exe")
+              dst_exe = os.path.join(stage_exes, f"{exe_name}.exe")
+              shutil.copy2(built_exe, dst_exe)
+              print(f"Built {exe_name}.exe ({os.path.getsize(dst_exe):,} bytes)")
+              return dst_exe
+
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              futures = [pool.submit(build_single_exe, t) for t in targets]
+              for fut in as_completed(futures):
+                  fut.result()
+
+          win_zip = os.path.join(out_win, "Windows_All_EXEs_V1.zip")
+          with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
+              for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
+                  wz.write(ef, os.path.basename(ef))
+              # Also bundle Web_App_Studio_V1 inside Windows_All_EXEs_V1.zip for instant browser/desktop launch
+              web_dir = os.path.join(src_root, "Web_App_Studio_V1")
+              if os.path.isdir(web_dir):
+                  for wr, _, wfiles in os.walk(web_dir):
+                      for wf in sorted(wfiles):
+                          wfp = os.path.join(wr, wf)
+                          wz.write(wfp, os.path.join("Web_App_Studio_V1", os.path.relpath(wfp, web_dir)))
+
+          print(f"Packed Windows_All_EXEs_V1.zip ({os.path.getsize(win_zip):,} bytes)")
+
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPO"]
+          for attempt in range(1, 4):
+              print(f"Uploading Windows_All_EXEs_V1.zip to Release {tag} (attempt {attempt})...")
+              up = subprocess.run(["gh", "release", "upload", tag, win_zip, "--clobber", "--repo", repo], capture_output=True, text=True)
+              if up.returncode == 0:
+                  print("Uploaded Windows_All_EXEs_V1.zip successfully!")
+                  break
+              print("Upload retry note:", up.stderr)
+              time.sleep(3 * attempt)
+          else:
+              raise RuntimeError("Failed to upload Windows_All_EXEs_V1.zip")
+
+  finalize-clean-repo:
+    needs: [prepare-clean-release, build-android-and-data-zip, build-windows-exes-zip]
+    runs-on: ubuntu-latest
+    env:
+      BRANCH_NAME: ${{ github.event.repository.default_branch }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+
+      - name: Clean Cluttered Repo Files, Preserve Clean SOURCE_BUNDLE_V1.zip & Mark Green Checkmark
+        shell: python
+        run: |
+          import json, os, re, shutil, zipfile, subprocess, urllib.request
 
           def bundle_epoch(fn):
               try:
@@ -281,4 +481,27 @@ jobs:
                   subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
                   subprocess.run(["git", "commit", "-m", "chore: clean repo keeping latest SOURCE_BUNDLE_V1.zip [skip ci]"], check=True)
                   branch = os.environ.get("BRANCH_NAME") or "main"
-                  subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], check=False)
+                  if subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], check=False).returncode == 0:
+                      new_sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+                      tok = os.environ.get("GITHUB_TOKEN", "")
+                      repo = os.environ.get("REPO", "")
+                      run_id = os.environ.get("RUN_ID", "")
+                      if tok and repo and new_sha:
+                          payload = json.dumps({
+                              "state": "success",
+                              "context": "Mail Studio Suite V1.0 Clean Release",
+                              "description": "Published 7 APKs, APKs ZIP, Windows EXEs ZIP & Full Data SOURCE_BUNDLE_V1.zip",
+                              "target_url": f"https://github.com/{repo}/actions/runs/{run_id}",
+                          }).encode("utf-8")
+                          req = urllib.request.Request(
+                              f"https://api.github.com/repos/{repo}/statuses/{new_sha}",
+                              data=payload,
+                              headers={
+                                  "Authorization": f"Bearer {tok}",
+                                  "Accept": "application/vnd.github+json",
+                                  "Content-Type": "application/json",
+                              },
+                              method="POST",
+                          )
+                          try: urllib.request.urlopen(req, timeout=10).read()
+                          except Exception: pass
