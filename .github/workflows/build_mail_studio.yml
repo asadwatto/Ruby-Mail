@@ -1,4 +1,4 @@
-name: Build Mail Studio Suite Final V1.0 Clean Release
+ame: Build AsadWatto Mail Studio Suite V1 Clean Release
 
 on:
   push:
@@ -82,10 +82,10 @@ jobs:
           rel_payload = {
               "tag_name": tag_name,
               "target_commitish": branch,
-              "name": f"Mail Studio Suite V1.0 Clean Release #{run_no}",
+              "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no}",
               "body": (
                   "### Mail Studio Suite V1.0 Clean Release\n"
-                  "- **7 Main Android APKs**: `Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `API_Vault.apk`\n"
+                  "- **7 Main Android APKs**: `Mail_Studio_V1.apk`, `Baba_Mail_V1.apk`, `Ruby_Mail_V1.apk`, `Emerald_Mail_V1.apk`, `Asad_Admin_V1.apk` (Single Master Admin), `API_Vault_V1.apk`, `Built_In_Application_V1.apk`\n"
                   "- **Extra & Personal Android APKs ZIP**: `All_In_One_Suite_APKs_V1.zip`\n"
                   "- **All Windows PC EXEs ZIP**: `Windows_All_EXEs_V1.zip`\n"
                   "- **Full Source & Data Bundle ZIP**: `SOURCE_BUNDLE_V1.zip`"
@@ -213,25 +213,26 @@ jobs:
                       open(jf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
 
           main_7_targets = [
-              ("android_client_mail_studio", "Mail_Studio.apk"),
-              ("android_client_baba_mail", "Baba_Mail.apk"),
-              ("android_client_ruby_mail", "Ruby_Mail.apk"),
-              ("android_client_emerald_mail", "Emerald_Mail.apk"),
-              ("android_ultra_admin_panel", "Asad_Admin.apk"),
-              ("android_dpadmin_pro", "Admin_Pro.apk"),
-              ("android_asad_mail_api_vault", "API_Vault.apk"),
+              ("android_client_mail_studio", "Mail_Studio_V1.apk"),
+              ("android_client_baba_mail", "Baba_Mail_V1.apk"),
+              ("android_client_ruby_mail", "Ruby_Mail_V1.apk"),
+              ("android_client_emerald_mail", "Emerald_Mail_V1.apk"),
+              ("android_ultra_admin_panel", "Asad_Admin_V1.apk"),
+              ("android_asad_mail_api_vault", "API_Vault_V1.apk"),
+              ("android_builtin_application", "Built_In_Application_V1.apk"),
           ]
 
           extra_suite_targets = [
-              ("android_client_mail_studio_1b", "Mail_1B.apk"),
-              ("android_client_mail_studio_dual", "Mail_Studio_Dual.apk"),
-              ("android_suggested_mail_studio_ultra", "Mail_Studio_Ultra.apk"),
-              ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
-              ("android_personal_mail_studio_1b", "Mail_1B_Personal.apk"),
-              ("android_personal_baba_mail", "Baba_Mail_Personal.apk"),
-              ("android_personal_ruby_original", "Ruby_Mail_Personal.apk"),
-              ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk"),
-              ("android_admin_mail_panel", "Asad_Admin_Personal.apk"),
+              ("android_dpadmin_pro", "Admin_Pro_V1.apk"),
+              ("android_client_mail_studio_1b", "Mail_1B_V1.apk"),
+              ("android_client_mail_studio_dual", "Mail_Studio_Dual_V1.apk"),
+              ("android_suggested_mail_studio_ultra", "Mail_Studio_Ultra_V1.apk"),
+              ("android_personal_mail_studio", "Mail_Studio_Personal_V1.apk"),
+              ("android_personal_mail_studio_1b", "Mail_1B_Personal_V1.apk"),
+              ("android_personal_baba_mail", "Baba_Mail_Personal_V1.apk"),
+              ("android_personal_ruby_original", "Ruby_Mail_Personal_V1.apk"),
+              ("android_personal_emerald_mail", "Emerald_Mail_Personal_V1.apk"),
+              ("android_admin_mail_panel", "Asad_Admin_Personal_V1.apk"),
           ]
 
           def build_apk(folder, dest_path):
@@ -351,22 +352,23 @@ jobs:
                       open(pyf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
 
           targets = [
-              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio", True),
-              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail", True),
-              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
-              ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
-              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin", True),
-              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "Admin_Pro", True),
-              ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault", True),
-              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B", False),
-              ("pc_client_mail_studio_dual", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Dual", False),
-              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Ultra", False),
-              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal", True),
-              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B_Personal", True),
-              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_Personal", True),
-              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_Personal", True),
-              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_Personal", True),
-              ("pc_admin_mail_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin_Personal", False),
+              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_V1", True),
+              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_V1", True),
+              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_V1", True),
+              ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_V1", True),
+              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin_V1", True),
+              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "Admin_Pro_V1", True),
+              ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault_V1", True),
+              ("pc_builtin_application", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Built_In_Application_V1", False),
+              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B_V1", False),
+              ("pc_client_mail_studio_dual", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Dual_V1", False),
+              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Ultra_V1", False),
+              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal_V1", True),
+              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B_Personal_V1", True),
+              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_Personal_V1", True),
+              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_Personal_V1", True),
+              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_Personal_V1", True),
+              ("pc_admin_mail_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin_Personal_V1", False),
           ]
 
           def build_single_exe(item):
