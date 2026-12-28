@@ -1,4 +1,4 @@
-ame: Build AsadWatto Mail Studio Suite V1 Clean Release
+name: Build AsadWatto Mail Studio Suite V1 Clean Release
 
 on:
   push:
@@ -181,10 +181,21 @@ jobs:
           # Ensure clean Java & workflow inside work_root before packing full data SOURCE_BUNDLE_V1.zip
           for html_asset in glob.glob(os.path.join(src_root, "**/src/main/assets/*.html"), recursive=True):
               os.remove(html_asset)
+          for sgf in glob.glob(os.path.join(src_root, "**/settings.gradle"), recursive=True):
+              sgt = open(sgf, "r", encoding="utf-8").read()
+              if "Built-in Application V1" in sgt:
+                  open(sgf, "w", encoding="utf-8").write(sgt.replace("Built-in Application V1", "android_builtin_application"))
           for jf in glob.glob(os.path.join(src_root, "**/EnterpriseCloud.java"), recursive=True):
               txt = open(jf, "r", encoding="utf-8").read()
+              changed_j = False
               if '"application/json", null)' in txt:
-                  open(jf, "w", encoding="utf-8").write(txt.replace('"application/json", null)', '"application/json", false)'))
+                  txt = txt.replace('"application/json", null)', '"application/json", false)')
+                  changed_j = True
+              if '!q.matches("^\d+$")' in txt:
+                  txt = txt.replace('!q.matches("^\d+$")', '!q.matches("^\\d+$")')
+                  changed_j = True
+              if changed_j:
+                  open(jf, "w", encoding="utf-8").write(txt)
 
           if os.path.exists(".github/workflows/build_mail_studio.yml") and extracted:
               wf_dst = os.path.join(work_root, ".github/workflows/build_mail_studio.yml")
