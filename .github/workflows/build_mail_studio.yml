@@ -287,16 +287,10 @@ jobs:
           ]
 
           extra_suite_targets = [
-              ("android_dpadmin_pro", "Admin_Pro.apk"),
-              ("android_client_mail_studio_1b", "Mail_1B.apk"),
-              ("android_client_mail_studio_dual", "Mail_Studio_Dual.apk"),
-              ("android_suggested_mail_studio_ultra", "Mail_Studio_Ultra.apk"),
               ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
-              ("android_personal_mail_studio_1b", "Mail_1B_Personal.apk"),
               ("android_personal_baba_mail", "Baba_Mail_Personal.apk"),
               ("android_personal_ruby_original", "Ruby_Mail_Personal.apk"),
               ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk"),
-              ("android_admin_mail_panel", "Asad_Admin_Personal.apk"),
           ]
 
           def build_apk(folder, dest_path):
@@ -456,18 +450,12 @@ jobs:
               ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
               ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
               ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin", True),
-              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "Admin_Pro", True),
               ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault", True),
-              ("pc_builtin_application", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Built_In_Application", False),
-              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B", False),
-              ("pc_client_mail_studio_dual", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Dual", False),
-              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Ultra", False),
+              ("pc_builtin_application", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Built_In_Application", True),
               ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal", True),
-              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B_Personal", True),
               ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_Personal", True),
               ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_Personal", True),
               ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_Personal", True),
-              ("pc_admin_mail_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin_Personal", False),
           ]
 
           def build_single_exe(item):
