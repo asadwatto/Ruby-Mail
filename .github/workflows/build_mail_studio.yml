@@ -163,7 +163,7 @@ jobs:
                               return (-1, 0)
                           if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
                               raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore")
-                              m = re.search(r"FINAL_EPOCH=(\d+)", raw)
+                              m = re.search(r"FINAL_EPOCH=([0-9]+)", raw)
                               if m: epoch = int(m.group(1))
                   except Exception:
                       return (-1, 0)
@@ -180,6 +180,10 @@ jobs:
           src_root = work_root if extracted else os.path.abspath(".")
 
           # Ensure clean Java & workflow inside work_root before packing full data SOURCE_BUNDLE_V1.zip
+          import base64 as _b64
+          _clean_bima = _b64.b64decode("cGFja2FnZSBjb20uYXNhZGZpbmFsLmJ1aWx0aW5hcHAudjE7CgppbXBvcnQgYW5kcm9pZC5hcHAuQWN0aXZpdHk7CmltcG9ydCBhbmRyb2lkLmNvbnRlbnQuQ2xpcERhdGE7CmltcG9ydCBhbmRyb2lkLmNvbnRlbnQuQ2xpcGJvYXJkTWFuYWdlcjsKaW1wb3J0IGFuZHJvaWQuY29udGVudC5Db250ZXh0OwppbXBvcnQgYW5kcm9pZC5jb250ZW50LkludGVudDsKaW1wb3J0IGFuZHJvaWQuZ3JhcGhpY3MuQ29sb3I7CmltcG9ydCBhbmRyb2lkLm9zLkJ1bmRsZTsKaW1wb3J0IGFuZHJvaWQudmlldy5XaW5kb3c7CmltcG9ydCBhbmRyb2lkLndlYmtpdC5KYXZhc2NyaXB0SW50ZXJmYWNlOwppbXBvcnQgYW5kcm9pZC53ZWJraXQuV2ViU2V0dGluZ3M7CmltcG9ydCBhbmRyb2lkLndlYmtpdC5XZWJWaWV3OwppbXBvcnQgYW5kcm9pZC53ZWJraXQuV2ViVmlld0NsaWVudDsKaW1wb3J0IGFuZHJvaWQud2lkZ2V0LlRvYXN0OwoKLyoqCiAqIENsZWFuIFN0YW5kYWxvbmUgRHJvcC1pbiBCdWlsdEluTWFpbEFjdGl2aXR5IGZvciBNVCBNYW5hZ2VyIChjbGFzc2VzMTQuZGV4KSAmIEFuZHJvaWQgU3R1ZGlvIQogKiBMYXVuY2ggZnJvbSBBTlkgU21hbGkgbWV0aG9kIHZpYTogQnVpbHRJbk1haWxBY3Rpdml0eS5vcGVuKGNvbnRleHQpOwogKi8KcHVibGljIGNsYXNzIEJ1aWx0SW5NYWlsQWN0aXZpdHkgZXh0ZW5kcyBBY3Rpdml0eSB7CiAgICBwcml2YXRlIFdlYlZpZXcgd2ViVmlldzsKCiAgICBwdWJsaWMgc3RhdGljIHZvaWQgb3BlbihDb250ZXh0IGN0eCkgewogICAgICAgIGlmIChjdHggPT0gbnVsbCkgcmV0dXJuOwogICAgICAgIHRyeSB7CiAgICAgICAgICAgIEludGVudCBpID0gbmV3IEludGVudChjdHgsIEJ1aWx0SW5NYWlsQWN0aXZpdHkuY2xhc3MpOwogICAgICAgICAgICBpLmFkZEZsYWdzKEludGVudC5GTEFHX0FDVElWSVRZX05FV19UQVNLKTsKICAgICAgICAgICAgY3R4LnN0YXJ0QWN0aXZpdHkoaSk7CiAgICAgICAgfSBjYXRjaCAoVGhyb3dhYmxlIGlnbm9yZWQpIHt9CiAgICB9CgogICAgQE92ZXJyaWRlCiAgICBwcm90ZWN0ZWQgdm9pZCBvbkNyZWF0ZShCdW5kbGUgc2F2ZWRJbnN0YW5jZVN0YXRlKSB7CiAgICAgICAgc3VwZXIub25DcmVhdGUoc2F2ZWRJbnN0YW5jZVN0YXRlKTsKICAgICAgICByZXF1ZXN0V2luZG93RmVhdHVyZShXaW5kb3cuRkVBVFVSRV9OT19USVRMRSk7CiAgICAgICAgd2ViVmlldyA9IG5ldyBXZWJWaWV3KHRoaXMpOwogICAgICAgIHdlYlZpZXcuc2V0QmFja2dyb3VuZENvbG9yKENvbG9yLnBhcnNlQ29sb3IoIiMwNTA3MEMiKSk7CiAgICAgICAgV2ViU2V0dGluZ3Mgd3MgPSB3ZWJWaWV3LmdldFNldHRpbmdzKCk7CiAgICAgICAgd3Muc2V0SmF2YVNjcmlwdEVuYWJsZWQodHJ1ZSk7CiAgICAgICAgd3Muc2V0RG9tU3RvcmFnZUVuYWJsZWQodHJ1ZSk7CiAgICAgICAgd3Muc2V0TWl4ZWRDb250ZW50TW9kZShXZWJTZXR0aW5ncy5NSVhFRF9DT05URU5UX0FMV0FZU19BTExPVyk7CiAgICAgICAgd2ViVmlldy5hZGRKYXZhc2NyaXB0SW50ZXJmYWNlKG5ldyBNaW5pQ2xpcEJyaWRnZSgpLCAiQXNhZENsaXAiKTsKICAgICAgICB3ZWJWaWV3LnNldFdlYlZpZXdDbGllbnQobmV3IFdlYlZpZXdDbGllbnQoKSk7CiAgICAgICAgc2V0Q29udGVudFZpZXcod2ViVmlldyk7CiAgICAgICAgd2ViVmlldy5sb2FkRGF0YVdpdGhCYXNlVVJMKCJodHRwczovL2xvY2FsLmFzYWR3YXR0by5hcHAvIiwgV0lER0VUX0hUTUwsICJ0ZXh0L2h0bWwiLCAiVVRGLTgiLCBudWxsKTsKICAgIH0KCiAgICBwdWJsaWMgY2xhc3MgTWluaUNsaXBCcmlkZ2UgewogICAgICAgIEBKYXZhc2NyaXB0SW50ZXJmYWNlCiAgICAgICAgcHVibGljIHZvaWQgY29weShTdHJpbmcgdHh0KSB7CiAgICAgICAgICAgIHJ1bk9uVWlUaHJlYWQoKCkgLT4gewogICAgICAgICAgICAgICAgdHJ5IHsKICAgICAgICAgICAgICAgICAgICBDbGlwYm9hcmRNYW5hZ2VyIGNtID0gKENsaXBib2FyZE1hbmFnZXIpIGdldFN5c3RlbVNlcnZpY2UoQ29udGV4dC5DTElQQk9BUkRfU0VSVklDRSk7CiAgICAgICAgICAgICAgICAgICAgaWYgKGNtICE9IG51bGwpIGNtLnNldFByaW1hcnlDbGlwKENsaXBEYXRhLm5ld1BsYWluVGV4dCgiTWFpbCIsIHR4dCAhPSBudWxsID8gdHh0IDogIiIpKTsKICAgICAgICAgICAgICAgICAgICBUb2FzdC5tYWtlVGV4dChCdWlsdEluTWFpbEFjdGl2aXR5LnRoaXMsICJDb3BpZWQ6ICIgKyB0eHQsIFRvYXN0LkxFTkdUSF9TSE9SVCkuc2hvdygpOwogICAgICAgICAgICAgICAgfSBjYXRjaCAoVGhyb3dhYmxlIGlnbm9yZWQpIHt9CiAgICAgICAgICAgIH0pOwogICAgICAgIH0KICAgIH0KCiAgICBwcml2YXRlIHN0YXRpYyBmaW5hbCBTdHJpbmcgV0lER0VUX0hUTUwgPQogICAgICAgICI8IURPQ1RZUEUgaHRtbD48aHRtbD48aGVhZD48bWV0YSBjaGFyc2V0PSdVVEYtOCcvPjxtZXRhIG5hbWU9J3ZpZXdwb3J0JyBjb250ZW50PSd3aWR0aD1kZXZpY2Utd2lkdGgsaW5pdGlhbC1zY2FsZT0xJy8+IiArCiAgICAgICAgIjxzdHlsZT5ib2R5e21hcmdpbjowO2JhY2tncm91bmQ6IzA1MDcwQztjb2xvcjojRjhGQUZDO2ZvbnQtZmFtaWx5OnNhbnMtc2VyaWY7cGFkZGluZzoxNHB4O30iICsKICAgICAgICAiLmNhcmR7YmFja2dyb3VuZDojMEEwRjFDO2JvcmRlcjoxcHggc29saWQgIzFFMjkzQjtib3JkZXItcmFkaXVzOjE2cHg7cGFkZGluZzoxNHB4O21hcmdpbi1ib3R0b206MTBweDt9IiArCiAgICAgICAgIi5idG57Ym9yZGVyOjA7Ym9yZGVyLXJhZGl1czoxMHB4O3BhZGRpbmc6MTBweCAxMnB4O2ZvbnQtd2VpZ2h0OjgwMDtjdXJzb3I6cG9pbnRlcjtjb2xvcjojZmZmO2JhY2tncm91bmQ6IzdDM0FFRDt9IiArCiAgICAgICAgIi5pbnB7d2lkdGg6MTAwJTtib3gtc2l6aW5nOmJvcmRlci1ib3g7YmFja2dyb3VuZDojMDUwNzBDO2JvcmRlcjoxcHggc29saWQgIzI4MzY1NTtjb2xvcjojZmZmO2JvcmRlci1yYWRpdXM6MTBweDtwYWRkaW5nOjEwcHg7Zm9udC1mYW1pbHk6bW9ub3NwYWNlO308L3N0eWxlPjwvaGVhZD48Ym9keT4iICsKICAgICAgICAiPGRpdiBjbGFzcz0nY2FyZCc+PGRpdiBzdHlsZT0nZGlzcGxheTpmbGV4O2p1c3RpZnktY29udGVudDpzcGFjZS1iZXR3ZWVuO2FsaWduLWl0ZW1zOmNlbnRlcjttYXJnaW4tYm90dG9tOjEwcHg7Jz4iICsKICAgICAgICAiPGIgc3R5bGU9J2ZvbnQtc2l6ZToxNXB4Oyc+QXNhZFdhdHRvIEJ1aWx0LWluIE1haWw8L2I+IiArCiAgICAgICAgIjxidXR0b24gY2xhc3M9J2J0bicgc3R5bGU9J2JhY2tncm91bmQ6IzAyODRDNztwYWRkaW5nOjdweCAxMXB4O2ZvbnQtc2l6ZToxMS41cHg7JyBvbmNsaWNrPSduZXh0TWFpbCgpJz5OZXh0PC9idXR0b24+PC9kaXY+IiArCiAgICAgICAgIjxkaXYgc3R5bGU9J2Rpc3BsYXk6ZmxleDtnYXA6NnB4O21hcmdpbi1ib3R0b206OHB4Oyc+IiArCiAgICAgICAgIjxidXR0b24gY2xhc3M9J2J0bicgc3R5bGU9J2ZsZXg6MTtiYWNrZ3JvdW5kOiNiZTEyM2M7Zm9udC1zaXplOjExLjVweDsnIG9uY2xpY2s9XCJzZXREb20oJ2dlbWFpbC5jZmQnKVwiPlJ1YnkgKC5jZmQpPC9idXR0b24+IiArCiAgICAgICAgIjxidXR0b24gY2xhc3M9J2J0bicgc3R5bGU9J2ZsZXg6MTtiYWNrZ3JvdW5kOiNjMjQxMGM7Zm9udC1zaXplOjExLjVweDsnIG9uY2xpY2s9XCJzZXREb20oJ2Rvd25sb2FkZXJiYWJhLmNvbScpXCI+QmFiYSBNYWlsPC9idXR0b24+PC9kaXY+IiArCiAgICAgICAgIjxkaXYgc3R5bGU9J2Rpc3BsYXk6ZmxleDtnYXA6NnB4O21hcmdpbi1ib3R0b206OHB4Oyc+IiArCiAgICAgICAgIjxpbnB1dCBjbGFzcz0naW5wJyBpZD0nZW0nIHZhbHVlPSdhc2FkMTAxQGRvd25sb2FkZXJiYWJhLmNvbScvPiIgKwogICAgICAgICI8YnV0dG9uIGNsYXNzPSdidG4nIHN0eWxlPSdiYWNrZ3JvdW5kOiMwNTk2Njk7JyBvbmNsaWNrPVwiY3AoZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2VtJykudmFsdWUpXCI+Q29weTwvYnV0dG9uPjwvZGl2PiIgKwogICAgICAgICI8YnV0dG9uIGNsYXNzPSdidG4nIHN0eWxlPSd3aWR0aDoxMDAlOycgb25jbGljaz0nY2hrKCknPkNoZWNrIExpdmUgSW5ib3ggJmFtcDsgT1RQPC9idXR0b24+PC9kaXY+IiArCiAgICAgICAgIjxkaXYgY2xhc3M9J2NhcmQnPjxiIHN0eWxlPSdmb250LXNpemU6MTIuNXB4O2NvbG9yOiM3ZGQzZmM7JyBpZD0nc3QnPkluYm94IFJlYWR5PC9iPiIgKwogICAgICAgICI8ZGl2IGlkPSdpYngnIHN0eWxlPSdtYXJnaW4tdG9wOjhweDtmb250LXNpemU6MTJweDtjb2xvcjojY2JkNWUxO3doaXRlLXNwYWNlOnByZS13cmFwO3dvcmQtYnJlYWs6YnJlYWstd29yZDsnPlRhcCBDaGVjayBMaXZlIEluYm94IGFib3ZlLi4uPC9kaXY+PC9kaXY+IiArCiAgICAgICAgIjxzY3JpcHQ+dmFyIGN1ckRvbT0nZG93bmxvYWRlcmJhYmEuY29tJyxzZXE9MTAxLGxhc3RPdHA9Jyc7IiArCiAgICAgICAgImZ1bmN0aW9uIGNwKHQpe2lmKCF0KXJldHVybjtpZih3aW5kb3cuQXNhZENsaXApd2luZG93LkFzYWRDbGlwLmNvcHkodCk7ZWxzZSBpZihuYXZpZ2F0b3IuY2xpcGJvYXJkKW5hdmlnYXRvci5jbGlwYm9hcmQud3JpdGVUZXh0KHQpO30iICsKICAgICAgICAiZnVuY3Rpb24gY3BMYXN0KCl7Y3AobGFzdE90cCk7fSIgKwogICAgICAgICJmdW5jdGlvbiBzZXREb20oZCl7Y3VyRG9tPWQ7bmV4dE1haWwoKTt9IiArCiAgICAgICAgImZ1bmN0aW9uIG5leHRNYWlsKCl7c2VxKys7ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2VtJykudmFsdWU9J2FzYWQnK3NlcSsnQCcrY3VyRG9tO30iICsKICAgICAgICAiYXN5bmMgZnVuY3Rpb24gY2hrKCl7dmFyIGU9ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2VtJykudmFsdWUudHJpbSgpO2RvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdzdCcpLnRleHRDb250ZW50PSdDaGVja2luZyAnK2UrJy4uLic7IiArCiAgICAgICAgInRyeXt2YXIgdT1lLmluZGV4T2YoJ2Rvd25sb2FkZXJiYWJhJykhPT0tMT8naHR0cHM6Ly9kb3dubG9hZGVyYmFiYS5jb20vYXBpL21lc3NhZ2VzLycrZW5jb2RlVVJJQ29tcG9uZW50KGUpOidodHRwOi8vNjIuMTY5LjI0LjIyMDozMDAwL2dldC1tZXNzYWdlcy8nK2VuY29kZVVSSUNvbXBvbmVudChlKTsiICsKICAgICAgICAidmFyIHI9YXdhaXQgZmV0Y2godSk7dmFyIHQ9YXdhaXQgci50ZXh0KCk7dmFyIG09dC5tYXRjaCgvXFxiKFxcZHs1LDh9KVxcYi8pO2lmKG0pe2xhc3RPdHA9bVsxXTtkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnc3QnKS5pbm5lckhUTUw9J09UUDogPGIgc3R5bGU9Y29sb3I6IzM0ZDM5OT4nK21bMV0rJzwvYj4gPGJ1dHRvbiBvbmNsaWNrPWNwTGFzdCgpIHN0eWxlPWJhY2tncm91bmQ6IzEwYjk4MTtib3JkZXI6MDtjb2xvcjojMDAwO2ZvbnQtd2VpZ2h0OjkwMDtib3JkZXItcmFkaXVzOjZweDtwYWRkaW5nOjNweF84cHg+Q29weSBPVFA8L2J1dHRvbj4nO31lbHNle2RvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdzdCcpLnRleHRDb250ZW50PSdDaGVja2VkIExpdmUnO30iICsKICAgICAgICAiZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2lieCcpLnRleHRDb250ZW50PXQuc2xpY2UoMCwxNTAwKTt9Y2F0Y2goZXJyKXtkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnc3QnKS50ZXh0Q29udGVudD0nTmV0d29yayBub3RlOiAnK2Vycjt9fSIgKwogICAgICAgICJzZXRJbnRlcnZhbChjaGssNDUwMCk7PC9zY3JpcHQ+PC9ib2R5PjwvaHRtbD4iOwp9Cg==").decode("utf-8")
+          for _bf in glob.glob(os.path.join(src_root, "**/BuiltInMailActivity.java"), recursive=True):
+              open(_bf, "w", encoding="utf-8").write(_clean_bima)
           for html_asset in glob.glob(os.path.join(src_root, "**/src/main/assets/*.html"), recursive=True):
               os.remove(html_asset)
           for sgf in glob.glob(os.path.join(src_root, "**/settings.gradle"), recursive=True):
@@ -192,8 +196,8 @@ jobs:
               if '"application/json", null)' in txt:
                   txt = txt.replace('"application/json", null)', '"application/json", false)')
                   changed_j = True
-              if '!q.matches("^\d+$")' in txt:
-                  txt = txt.replace('!q.matches("^\d+$")', '!q.matches("^\\d+$")')
+              if '!q.matches("^[0-9]+$")' in txt:
+                  txt = txt.replace('!q.matches("^[0-9]+$")', '!q.matches("^\\d+$")')
                   changed_j = True
               if changed_j:
                   open(jf, "w", encoding="utf-8").write(txt)
@@ -222,7 +226,7 @@ jobs:
           dyn_vname = f"1.{dyn_vcode}"
           for bg_f in glob.glob(os.path.join(src_root, "android_*/app/build.gradle")):
               bgt = open(bg_f, "r", encoding="utf-8").read()
-              bgt = re.sub(r"versionCode\s+\d+", f"versionCode {dyn_vcode}", bgt)
+              bgt = re.sub(r"versionCode[ ]+[0-9]+", f"versionCode {dyn_vcode}", bgt)
               bgt = re.sub(r"versionName\s+'[^']+'", f"versionName '{dyn_vname}'", bgt)
               open(bg_f, "w", encoding="utf-8").write(bgt)
 
@@ -339,7 +343,7 @@ jobs:
                               return (-1, 0)
                           if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
                               raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore")
-                              m = re.search(r"FINAL_EPOCH=(\d+)", raw)
+                              m = re.search(r"FINAL_EPOCH=([0-9]+)", raw)
                               if m: epoch = int(m.group(1))
                   except Exception:
                       return (-1, 0)
@@ -476,7 +480,7 @@ jobs:
                           return None
                       ep = 1
                       if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
-                          m = re.search(r"FINAL_EPOCH=(\d+)", zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore"))
+                          m = re.search(r"FINAL_EPOCH=([0-9]+)", zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore"))
                           if m: ep = int(m.group(1))
                       return (ep, os.path.getmtime(fn))
               except Exception:
