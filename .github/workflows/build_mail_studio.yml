@@ -1,319 +1,532 @@
-name: Build AD AI V14 Final Suite (Smali Boot Clones + Deep SSL Unpin + Zero Notif + PiP + Asad Admin V1)
+name: Build AsadWatto Mail Studio Suite V1 Clean Release
 
 on:
   push:
-    branches: [ "*" ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
   contents: write
   actions: write
+  statuses: write
 
 jobs:
-  prepare-v14-release:
+  prepare-clean-release:
     runs-on: ubuntu-latest
     outputs:
+      auto_cloud_url: ${{ steps.prep.outputs.auto_cloud_url }}
       release_tag: ${{ steps.prep.outputs.release_tag }}
-    steps:
-      - name: Purge Old Artifact Quota (Keep base-apk-vault Safe) & Create Fresh v14-latest Release
-        id: prep
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          RUN_NO: ${{ github.run_number }}
-        run: |
-          set -e
-          python3 - << 'EOF'
-          import json, os, urllib.request
-          tok = os.environ.get("GH_TOKEN", "")
-          repo = os.environ.get("REPO", "")
-          hdrs = {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"}
-          try:
-              req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/artifacts?per_page=100", headers=hdrs)
-              with urllib.request.urlopen(req, timeout=15) as r:
-                  arts = json.loads(r.read().decode("utf-8", "replace")).get("artifacts", [])
-                  for a in arts:
-                      aid = a.get("id")
-                      if aid:
-                          dreq = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/artifacts/{aid}", headers=hdrs, method="DELETE")
-                          try: urllib.request.urlopen(dreq, timeout=10)
-                          except Exception: pass
-          except Exception:
-              pass
-          EOF
-
-          TAG="v14-latest"
-          gh release delete "$TAG" --repo "$REPO" --yes 2>/dev/null || true
-          git ls-remote --exit-code --tags origin "$TAG" >/dev/null 2>&1 && git push origin ":refs/tags/$TAG" 2>/dev/null || true
-
-          gh release create "$TAG" \
-            --repo "$REPO" \
-            --title "AD AI V14 Final Suite — Direct Pro + 3 Smali-Hooked Clones + PiP + Asad Admin V1 (Build #${RUN_NO})" \
-            --notes "### AD AI V14 Complete Final Release (My-Ai)
-          - **Direct Signed APK**: \`AD_AI_Direct_NoClone_Signed.apk\` (Icon: \`AD PRO V14\` — Zero Notification Permissions + Hard 1-Click Reset + Calm One-Shot Delete + Loop Counter + PiP Mini Window + Asad Admin V1 Sync)
-          - **3 Smali-Boot-Hooked Cloned Signed APKs**: \`AD_AI_V1_Clean_Cloned_Signed.apk\`, \`AD_AI_V2_Ultra_Cloned_Signed.apk\`, \`AD_AI_Gemini_Suggested_Cloned_Signed.apk\`
-          - **Admin Panel APK & Web (Hidden Password Prompt)**: \`AD_AI_Admin.apk\` & \`AD_AI_Admin_Panel.html\`
-          - **Boot & Deep SSL Unpinning Report**: \`V14_BOOT_AND_SSL_REPORT.txt\`
-          - **Windows Desktop EXE**: \`AD_AI_Studio_PC.exe\` & \`AD_AI_Windows_PC_EXE_V14.zip\`"
-
-          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
-
-  build-android-apks:
-    needs: [prepare-v14-release]
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      REPO: ${{ github.repository }}
-      RELEASE_TAG: ${{ needs.prepare-v14-release.outputs.release_tag }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
 
-      - name: Auto-Extract Newest AD AI V14 Bundle ZIP
+      - name: Purge Old Artifacts, Delete Old Releases & Create Clean Release Tag
+        id: prep
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_NO: ${{ github.run_number }}
+          DEF_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: python
         run: |
-          python3 - << 'EOF'
-          import glob, os, zipfile
-          zips = sorted(
-              [z for z in glob.glob("*.zip") if "part" not in z.lower()],
-              key=lambda p: os.path.getmtime(p),
-              reverse=True,
-          )
-          for zp in zips:
+          import json, os, urllib.request
+
+          token = os.environ.get("GITHUB_TOKEN", "")
+          repo = os.environ.get("REPO", "")
+          run_no = os.environ.get("RUN_NO", "1")
+          branch = os.environ.get("DEF_BRANCH") or "main"
+          hdrs = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          def api(method, path, payload=None):
+              data = json.dumps(payload).encode("utf-8") if payload is not None else None
+              h = dict(hdrs)
+              if data is not None:
+                  h["Content-Type"] = "application/json"
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}{path}", data=data, headers=h, method=method)
               try:
-                  with zipfile.ZipFile(zp, "r") as zf:
-                      if any("AdUltraEngine.java" in n or "build_adai_apk.py" in n for n in zf.namelist()):
-                          print("Auto-extracting newest AD AI bundle:", zp)
-                          zf.extractall(".")
-                          break
-              except Exception:
-                  pass
-          if not os.path.exists("scripts/build_adai_apk.py"):
-              raise SystemExit("ERROR: AD_AI_V14_MY_AI_FINAL_BUNDLE.zip repo mein upload karein!")
-          EOF
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      body = r.read().decode("utf-8", "replace")
+                      return r.status, (json.loads(body) if body.strip().startswith(("[", "{")) else {})
+              except Exception as e:
+                  print("API note:", method, path, e)
+                  return 0, {}
+
+          # 1. Free up GitHub Actions Artifact quota automatically
+          st_a, arts = api("GET", "/actions/artifacts?per_page=100")
+          if st_a == 200 and isinstance(arts, dict):
+              for art in arts.get("artifacts", []):
+                  aid = art.get("id")
+                  if aid:
+                      api("DELETE", f"/actions/artifacts/{aid}")
+
+          # 2. Delete old cluttered GitHub Releases & old tags
+          st_r, rels = api("GET", "/releases?per_page=100")
+          if st_r == 200 and isinstance(rels, list):
+              for rel in rels:
+                  rid = rel.get("id")
+                  tname = str(rel.get("tag_name") or "")
+                  if rid:
+                      api("DELETE", f"/releases/{rid}")
+                  if tname.startswith("mail-suite-") or tname.startswith("v1.0-") or tname.lower() == "input":
+                      api("DELETE", f"/git/refs/tags/{tname}")
+
+          # 3. Create single clean GitHub Release upfront (zero artifact storage used!)
+          tag_name = f"mail-suite-v1-{run_no}"
+          rel_payload = {
+              "tag_name": tag_name,
+              "target_commitish": branch,
+              "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no}",
+              "body": (
+                  "### Mail Studio Suite V1.0 Clean Release\n"
+                  "- **7 Main Android APKs**: `Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk` (Single Master Admin), `API_Vault.apk`, `Built_In_Application.apk`\n"
+                  "- **Extra & Personal Android APKs ZIP**: `All_In_One_Suite_APKs_V1.zip`\n"
+                  "- **All Windows PC EXEs ZIP**: `Windows_All_EXEs_V1.zip`\n"
+                  "- **Full Source & Data Bundle ZIP**: `SOURCE_BUNDLE_V1.zip`"
+              ),
+              "draft": False,
+              "prerelease": False,
+          }
+          st_c, created = api("POST", "/releases", rel_payload)
+          if st_c not in (200, 201):
+              raise RuntimeError(f"Failed to create GitHub Release {tag_name}: status={st_c}")
+          print("Created clean release:", tag_name, "id=", created.get("id"))
+
+          # 4. Verify live Firebase RTDB
+          fb_url = "https://asad-admin-8dc04-default-rtdb.firebaseio.com"
+          try:
+              req = urllib.request.Request(fb_url + "/.json?shallow=true", headers={"Accept": "application/json"})
+              with urllib.request.urlopen(req, timeout=10) as r:
+                  if r.status == 200:
+                      print("Verified live Firebase RTDB:", fb_url)
+          except Exception as e:
+              print("Using primary Firebase URL:", fb_url, e)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_f:
+              out_f.write(f"auto_cloud_url={fb_url}\n")
+              out_f.write(f"release_tag={tag_name}\n")
+
+  build-android-and-data-zip:
+    needs: [prepare-clean-release]
+    runs-on: ubuntu-latest
+    env:
+      AUTO_CLOUD_URL: ${{ needs.prepare-clean-release.outputs.auto_cloud_url }}
+      RELEASE_TAG: ${{ needs.prepare-clean-release.outputs.release_tag }}
+      RUN_NO: ${{ github.run_number }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
 
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install Pillow & Smali Tools for Clone Boot Hooking + Deep SSL Unpinning
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Build 7 Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip & Upload Direct to Release
         run: |
-          pip install pillow
-          curl -fsSL -o /tmp/baksmali.jar "https://repo1.maven.org/maven2/org/smali/baksmali/2.5.2/baksmali-2.5.2.jar" || \
-            curl -fsSL -o /tmp/baksmali.jar "https://bitbucket.org/JesusFreke/smali/downloads/baksmali-2.5.2.jar" || true
-          curl -fsSL -o /tmp/smali.jar "https://repo1.maven.org/maven2/org/smali/smali/2.5.2/smali-2.5.2.jar" || \
-            curl -fsSL -o /tmp/smali.jar "https://bitbucket.org/JesusFreke/smali/downloads/smali-2.5.2.jar" || true
-          ls -lh /tmp/baksmali.jar /tmp/smali.jar || true
-
-      - name: Compile V14 DEX Engines & Build Signed AD_AI_Admin.apk
-        run: |
-          set -e
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          ANDROID_JAR=$(ls -d "$SDK_ROOT"/platforms/android-*/android.jar | sort -V | tail -n 1)
-          BUILD_TOOLS=$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
-          D8="$BUILD_TOOLS/d8"
-          AAPT2="$BUILD_TOOLS/aapt2"
-          ZIPALIGN="$BUILD_TOOLS/zipalign"
-          APKSIGNER="$BUILD_TOOLS/apksigner"
-
-          mkdir -p out/V1 out/V2 out/GEMINI b_v1 b_v2 b_gm /tmp/adm_build/cls /tmp/final_apks
-
-          if [ -f "keystore/asadwatto_v1.jks" ]; then
-            KS_PATH="keystore/asadwatto_v1.jks"
-            KS_PASS="asad1122"
-            KEY_ALIAS="asadwattokey"
-          else
-            KS_PATH="/tmp/adai.keystore"
-            KS_PASS="asad1122"
-            KEY_ALIAS="asadwattokey"
-            keytool -genkeypair -v -keystore "$KS_PATH" -storepass "$KS_PASS" -keypass "$KS_PASS" \
-              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=AsadMods, OU=ADAI, O=AsadWatto, L=PK, S=PK, C=PK"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            (yes 2>/dev/null || true) | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
-
-          javac -source 1.8 -target 1.8 -bootclasspath "$ANDROID_JAR" -d b_v1 src_common/com/ad/mod/*.java src_v1_clean/com/ad/mod/*.java
-          "$D8" --min-api 24 --lib "$ANDROID_JAR" --output out/V1 $(find b_v1 -name "*.class")
-
-          javac -source 1.8 -target 1.8 -bootclasspath "$ANDROID_JAR" -d b_v2 src_common/com/ad/mod/*.java src_v2_ultra/com/ad/mod/*.java
-          "$D8" --min-api 24 --lib "$ANDROID_JAR" --output out/V2 $(find b_v2 -name "*.class")
-
-          javac -source 1.8 -target 1.8 -bootclasspath "$ANDROID_JAR" -d b_gm src_common/com/ad/mod/*.java src_v3_gemini/com/ad/mod/*.java
-          "$D8" --min-api 24 --lib "$ANDROID_JAR" --output out/GEMINI $(find b_gm -name "*.class")
-
-          "$AAPT2" compile --dir admin_app_src/res -o /tmp/adm_build/res.zip
-          "$AAPT2" link -o /tmp/adm_build/unaligned.apk \
-            -I "$ANDROID_JAR" \
-            --manifest admin_app_src/AndroidManifest.xml \
-            -A admin_app_src/assets \
-            /tmp/adm_build/res.zip --java /tmp/adm_build/cls
-
-          javac -source 1.8 -target 1.8 -bootclasspath "$ANDROID_JAR" -d /tmp/adm_build/cls \
-            $(find /tmp/adm_build/cls admin_app_src/src -name "*.java")
-          "$D8" --min-api 21 --lib "$ANDROID_JAR" --output /tmp/adm_build $(find /tmp/adm_build/cls -name "*.class")
-          (cd /tmp/adm_build && zip -0 unaligned.apk classes.dex)
-          "$ZIPALIGN" -f -p 4 /tmp/adm_build/unaligned.apk /tmp/adm_build/aligned.apk
-          "$APKSIGNER" sign --ks "$KS_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
-            --out /tmp/final_apks/AD_AI_Admin.apk /tmp/adm_build/aligned.apk
-          cp Admin_Panel/AD_AI_Admin_Panel.html /tmp/final_apks/AD_AI_Admin_Panel.html
-
-      - name: Assemble Base APK (Auto-Vault Safe Backup), Smali-Hook & Build All 4 V14 Signed APKs
-        run: |
-          set -e
           python3 - << 'EOF'
-          import os, re, shutil, zipfile, subprocess
+          import os, re, time, glob, shutil, zipfile, subprocess
 
-          repo = os.environ["REPO"]
-          in_dir = "/tmp/input_apk"
-          out_base = "/tmp/base_clean.apk"
-          os.makedirs(in_dir, exist_ok=True)
+          work_root = os.path.abspath("_u_build")
+          out_main = os.path.abspath("out_main_apks")
+          extra_stage = os.path.abspath("_extra_apks")
+          os.makedirs(work_root, exist_ok=True)
+          os.makedirs(out_main, exist_ok=True)
+          os.makedirs(extra_stage, exist_ok=True)
 
-          def try_assemble_from_dir(d):
-              if not os.path.isdir(d): return False
-              entries = [os.path.join(d, f) for f in os.listdir(d) if os.path.isfile(os.path.join(d, f))]
-              parts = sorted(
-                  [p for p in entries if "part" in os.path.basename(p).lower() and not p.lower().endswith(".zip")],
-                  key=lambda x: [int(c) if c.isdigit() else c.lower() for c in re.split(r'(\d+)', os.path.basename(x))]
-              )
-              if len(parts) >= 2:
-                  with open(out_base, "wb") as out_f:
-                      for p in parts:
-                          with open(p, "rb") as pf: shutil.copyfileobj(pf, out_f)
-                  if os.path.getsize(out_base) > 30_000_000 and zipfile.is_zipfile(out_base):
-                      return True
-
-              apks = sorted(
-                  [a for a in entries if a.lower().endswith(".apk") and os.path.getsize(a) > 40_000_000 and "admin" not in os.path.basename(a).lower() and "part" not in os.path.basename(a).lower()],
-                  key=lambda x: os.path.getsize(x), reverse=True,
-              )
-              if apks and zipfile.is_zipfile(apks[0]):
-                  shutil.copy2(apks[0], out_base)
-                  return True
-
-              for zp in sorted([z for z in entries if z.lower().endswith(".zip")]):
+          def extract_best_bundle():
+              zips = [z for z in glob.glob("*.zip") if os.path.isfile(z)]
+              def rank(zp):
+                  epoch = 1
                   try:
-                      with zipfile.ZipFile(zp, "r") as zf:
-                          zparts = sorted([n for n in zf.namelist() if "part" in os.path.basename(n).lower()])
-                          if len(zparts) >= 2:
-                              with open(out_base, "wb") as out_f:
-                                  for zn in zparts: out_f.write(zf.read(zn))
-                              if os.path.getsize(out_base) > 30_000_000 and zipfile.is_zipfile(out_base):
-                                  return True
-                          for zn in zf.namelist():
-                              if zn.lower().endswith(".apk") and zf.getinfo(zn).file_size > 40_000_000:
-                                  with open(out_base, "wb") as out_f: out_f.write(zf.read(zn))
-                                  if zipfile.is_zipfile(out_base): return True
+                      with zipfile.ZipFile(zp) as zf:
+                          if not any("android_client_mail_studio" in n for n in zf.namelist()):
+                              return (-1, 0)
+                          if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
+                              raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore")
+                              m = re.search(r"FINAL_EPOCH=(\d+)", raw)
+                              if m: epoch = int(m.group(1))
                   except Exception:
-                      pass
+                      return (-1, 0)
+                  return (epoch, os.path.getmtime(zp))
+              valid = [z for z in sorted(zips, key=rank, reverse=True) if rank(z)[0] >= 0]
+              if valid:
+                  with zipfile.ZipFile(valid[0]) as zf:
+                      zf.extractall(work_root)
+                  print("Extracted bundle:", valid[0])
+                  return True
               return False
 
-          found = try_assemble_from_dir("apk") or try_assemble_from_dir(".")
-          if not found:
-              tags_out = subprocess.check_output(
-                  ["gh", "release", "list", "--repo", repo, "--limit", "30", "--json", "tagName", "-q", ".[].tagName"],
-                  text=True,
-              ).splitlines()
-              ordered_tags = (["base-apk-vault"] if "base-apk-vault" in tags_out else []) + [
-                  t.strip() for t in tags_out if t.strip() and t.strip() not in ("base-apk-vault", "v14-latest")
-              ]
-              for tag in ordered_tags:
-                  tag_dir = os.path.join(in_dir, tag)
-                  os.makedirs(tag_dir, exist_ok=True)
-                  subprocess.run(["gh", "release", "download", tag, "--repo", repo, "--dir", tag_dir, "--clobber"], check=False)
-                  if try_assemble_from_dir(tag_dir):
-                      found = True
+          extracted = extract_best_bundle()
+          src_root = work_root if extracted else os.path.abspath(".")
+
+          # Ensure clean Java & workflow inside work_root before packing full data SOURCE_BUNDLE_V1.zip
+          for html_asset in glob.glob(os.path.join(src_root, "**/src/main/assets/*.html"), recursive=True):
+              os.remove(html_asset)
+          for sgf in glob.glob(os.path.join(src_root, "**/settings.gradle"), recursive=True):
+              sgt = open(sgf, "r", encoding="utf-8").read()
+              if "Built-in Application V1" in sgt:
+                  open(sgf, "w", encoding="utf-8").write(sgt.replace("Built-in Application V1", "android_builtin_application"))
+          for jf in glob.glob(os.path.join(src_root, "**/EnterpriseCloud.java"), recursive=True):
+              txt = open(jf, "r", encoding="utf-8").read()
+              changed_j = False
+              if '"application/json", null)' in txt:
+                  txt = txt.replace('"application/json", null)', '"application/json", false)')
+                  changed_j = True
+              if '!q.matches("^\d+$")' in txt:
+                  txt = txt.replace('!q.matches("^\d+$")', '!q.matches("^\\d+$")')
+                  changed_j = True
+              if changed_j:
+                  open(jf, "w", encoding="utf-8").write(txt)
+
+          if os.path.exists(".github/workflows/build_mail_studio.yml") and extracted:
+              wf_dst = os.path.join(work_root, ".github/workflows/build_mail_studio.yml")
+              os.makedirs(os.path.dirname(wf_dst), exist_ok=True)
+              shutil.copy2(".github/workflows/build_mail_studio.yml", wf_dst)
+
+          # Pack the complete Full Data & Source ZIP (SOURCE_BUNDLE_V1.zip) for the GitHub Release!
+          full_data_zip = os.path.join(out_main, "SOURCE_BUNDLE_V1.zip")
+          with zipfile.ZipFile(full_data_zip, "w", zipfile.ZIP_DEFLATED) as dz:
+              for r_dir, d_names, f_names in os.walk(src_root):
+                  d_names[:] = [d for d in d_names if d not in (".git", "_u_build", "out_main_apks", "_extra_apks", "build", ".gradle")]
+                  for fn in sorted(f_names):
+                      if fn.endswith(".zip") and r_dir == src_root:
+                          continue
+                      fp = os.path.join(r_dir, fn)
+                      rel = os.path.relpath(fp, src_root)
+                      dz.write(fp, rel)
+          print(f"Packed full data SOURCE_BUNDLE_V1.zip ({os.path.getsize(full_data_zip):,} bytes)")
+
+          # Auto-increment versionCode (100 + run_number) so every update installs IN-PLACE without uninstalling old app!
+          run_num = max(1, int(os.environ.get("RUN_NO") or "1"))
+          dyn_vcode = 100 + run_num
+          dyn_vname = f"1.{dyn_vcode}"
+          for bg_f in glob.glob(os.path.join(src_root, "android_*/app/build.gradle")):
+              bgt = open(bg_f, "r", encoding="utf-8").read()
+              bgt = re.sub(r"versionCode\s+\d+", f"versionCode {dyn_vcode}", bgt)
+              bgt = re.sub(r"versionName\s+'[^']+'", f"versionName '{dyn_vname}'", bgt)
+              open(bg_f, "w", encoding="utf-8").write(bgt)
+
+          # Now provision live Firebase URL into EnterpriseCloud.java for APK compilation
+          auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
+          if auto_url.startswith("https://"):
+              for jf in glob.glob(os.path.join(src_root, "**/EnterpriseCloud.java"), recursive=True):
+                  txt = open(jf, "r", encoding="utf-8").read()
+                  if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
+                      open(jf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
+
+          main_7_targets = [
+              ("android_client_mail_studio", "Mail_Studio.apk"),
+              ("android_client_baba_mail", "Baba_Mail.apk"),
+              ("android_client_ruby_mail", "Ruby_Mail.apk"),
+              ("android_client_emerald_mail", "Emerald_Mail.apk"),
+              ("android_ultra_admin_panel", "Asad_Admin.apk"),
+              ("android_asad_mail_api_vault", "API_Vault.apk"),
+              ("android_builtin_application", "Built_In_Application.apk"),
+          ]
+
+          extra_suite_targets = [
+              ("android_dpadmin_pro", "Admin_Pro.apk"),
+              ("android_client_mail_studio_1b", "Mail_1B.apk"),
+              ("android_client_mail_studio_dual", "Mail_Studio_Dual.apk"),
+              ("android_suggested_mail_studio_ultra", "Mail_Studio_Ultra.apk"),
+              ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
+              ("android_personal_mail_studio_1b", "Mail_1B_Personal.apk"),
+              ("android_personal_baba_mail", "Baba_Mail_Personal.apk"),
+              ("android_personal_ruby_original", "Ruby_Mail_Personal.apk"),
+              ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk"),
+              ("android_admin_mail_panel", "Asad_Admin_Personal.apk"),
+          ]
+
+          def build_apk(folder, dest_path):
+              pdir = os.path.join(src_root, folder)
+              if not os.path.exists(os.path.join(pdir, "app", "build.gradle")):
+                  raise RuntimeError(f"Missing Android folder: {folder}")
+              print("Building:", os.path.basename(dest_path))
+              r = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=pdir, capture_output=True, text=True)
+              if r.returncode != 0:
+                  print(r.stdout[-3000:], r.stderr[-3000:])
+                  raise RuntimeError(f"Build failed for {folder}")
+              apks = sorted(glob.glob(os.path.join(pdir, "app/build/outputs/apk/**/*.apk"), recursive=True))
+              shutil.copy2(apks[0], dest_path)
+
+          for folder, out_name in main_7_targets:
+              build_apk(folder, os.path.join(out_main, out_name))
+          for folder, out_name in extra_suite_targets:
+              build_apk(folder, os.path.join(extra_stage, out_name))
+
+          suite_zip = os.path.join(out_main, "All_In_One_Suite_APKs_V1.zip")
+          with zipfile.ZipFile(suite_zip, "w", zipfile.ZIP_DEFLATED) as sz:
+              for f in sorted(glob.glob(os.path.join(extra_stage, "*.apk"))):
+                  sz.write(f, os.path.basename(f))
+
+          # Upload 7 Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip directly to Release
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPO"]
+          to_upload = sorted(glob.glob(os.path.join(out_main, "*.apk"))) + [suite_zip, full_data_zip]
+          for fpath in to_upload:
+              for attempt in range(1, 4):
+                  print(f"Uploading {os.path.basename(fpath)} to Release {tag} (attempt {attempt})...")
+                  up = subprocess.run(["gh", "release", "upload", tag, fpath, "--clobber", "--repo", repo], capture_output=True, text=True)
+                  if up.returncode == 0:
                       break
-                  shutil.rmtree(tag_dir, ignore_errors=True)
-
-          if not found or not os.path.exists(out_base):
-              raise SystemExit("ERROR: Base APK (single >40MB .apk in base-apk-vault release OR .part1/.part2/.part3) ek dafa upload karein!")
-
-          vcheck = subprocess.run(["gh", "release", "view", "base-apk-vault", "--repo", repo], capture_output=True)
-          if vcheck.returncode != 0:
-              subprocess.run([
-                  "gh", "release", "create", "base-apk-vault", out_base,
-                  "--prerelease", "--repo", repo,
-                  "--title", "Permanent Base APK Vault (Do Not Delete)",
-                  "--notes", "Auto-saved clean base APK for My-Ai builds."
-              ], check=False)
-          print("READY /tmp/base_clean.apk ->", os.path.getsize(out_base), "bytes")
+                  print("Upload retry note:", up.stderr)
+                  time.sleep(3 * attempt)
+              else:
+                  raise RuntimeError(f"Failed to upload {fpath} to release {tag}")
           EOF
 
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          BUILD_TOOLS=$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
-          [ -f "keystore/asadwatto_v1.jks" ] && KS_PATH="keystore/asadwatto_v1.jks" || KS_PATH="/tmp/adai.keystore"
-          export ADAI_KS_PASS="asad1122"
-          export ADAI_KEY_ALIAS="asadwattokey"
-          export ADAI_GEMINI_DEX="out/GEMINI/classes.dex"
-          export BAKSMALI_JAR="/tmp/baksmali.jar"
-          export SMALI_JAR="/tmp/smali.jar"
-
-          python3 scripts/build_adai_apk.py \
-            "/tmp/base_clean.apk" \
-            "out/V1/classes.dex" \
-            "out/V2/classes.dex" \
-            "/tmp/final_apks" \
-            "$BUILD_TOOLS" \
-            "$KS_PATH"
-
-          python3 - << 'EOF'
-          import os
-          direct_apk = "/tmp/final_apks/AD_AI_Direct_NoClone_Signed.apk"
-          if os.path.exists(direct_apk):
-              raw = open(direct_apk, "rb").read()
-              chunk = (len(raw) + 2) // 3
-              for idx in range(3):
-                  part_p = f"/tmp/final_apks/part{idx+1}_AD_AI_Direct_NoClone_Signed.bin"
-                  with open(part_p, "wb") as pf:
-                      pf.write(raw[idx * chunk : (idx + 1) * chunk])
-          EOF
-
-          gh release edit "base-apk-vault" --prerelease --repo "$REPO" 2>/dev/null || true
-          gh release upload "$RELEASE_TAG" /tmp/final_apks/* --clobber --repo "$REPO"
-          gh release edit "$RELEASE_TAG" --latest --repo "$REPO" 2>/dev/null || true
-
-  build-windows-pc-exe:
-    needs: [prepare-v14-release]
+  build-windows-exes-zip:
+    needs: [prepare-clean-release]
     runs-on: windows-latest
     env:
+      AUTO_CLOUD_URL: ${{ needs.prepare-clean-release.outputs.auto_cloud_url }}
+      RELEASE_TAG: ${{ needs.prepare-clean-release.outputs.release_tag }}
+      RUN_NO: ${{ github.run_number }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
-      RELEASE_TAG: ${{ needs.prepare-v14-release.outputs.release_tag }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Auto-Extract Bundle & Compile Windows AD_AI_Studio_PC.exe
+
+      - name: Build All 16 Windows PC EXEs Into Windows_All_EXEs_V1.zip & Upload Direct to Release
         shell: python
         run: |
-          import glob, os, shutil, zipfile, subprocess, sys
-          zips = sorted([z for z in glob.glob("*.zip") if "part" not in z.lower()], key=lambda p: os.path.getmtime(p), reverse=True)
-          for zp in zips:
-              try:
-                  with zipfile.ZipFile(zp, "r") as zf:
-                      if any("pc_adai_studio.py" in n for n in zf.namelist()):
-                          zf.extractall(".")
-                          break
-              except Exception:
-                  pass
+          import os, re, sys, time, glob, shutil, zipfile, subprocess
+          from concurrent.futures import ThreadPoolExecutor, as_completed
+
           subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
-          pc_dir = os.path.abspath("pc_adai_desktop_studio")
-          shutil.copy2("Admin_Panel/AD_AI_Admin_Panel.html", os.path.join(pc_dir, "AD_AI_Admin_Panel.html"))
-          cmd = [
-              sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
-              "--name", "AD_AI_Studio_PC",
-              "--add-data", "pc_studio_ui.html;.",
-              "--add-data", "AD_AI_Admin_Panel.html;.",
-              "--icon", "app_icon.ico",
-              "pc_adai_studio.py"
+
+          work_root = os.path.abspath("_w_build")
+          stage_exes = os.path.abspath("_stage_exes")
+          out_win = os.path.abspath("out_win_zip")
+          os.makedirs(work_root, exist_ok=True)
+          os.makedirs(stage_exes, exist_ok=True)
+          os.makedirs(out_win, exist_ok=True)
+
+          def extract_best_bundle():
+              zips = [z for z in glob.glob("*.zip") if os.path.isfile(z)]
+              def rank(zp):
+                  epoch = 1
+                  try:
+                      with zipfile.ZipFile(zp) as zf:
+                          if not any("pc_client_mail_studio" in n for n in zf.namelist()):
+                              return (-1, 0)
+                          if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
+                              raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore")
+                              m = re.search(r"FINAL_EPOCH=(\d+)", raw)
+                              if m: epoch = int(m.group(1))
+                  except Exception:
+                      return (-1, 0)
+                  return (epoch, os.path.getmtime(zp))
+              valid = [z for z in sorted(zips, key=rank, reverse=True) if rank(z)[0] >= 0]
+              if valid:
+                  with zipfile.ZipFile(valid[0]) as zf:
+                      zf.extractall(work_root)
+                  print("Extracted bundle for Windows EXEs:", valid[0])
+                  return True
+              return False
+
+          extracted = extract_best_bundle()
+          src_root = work_root if extracted else os.path.abspath(".")
+
+          # Auto-heal pc_client_emerald_mail if building from an older bundle
+          em_pc = os.path.join(src_root, "pc_client_emerald_mail")
+          rb_pc = os.path.join(src_root, "pc_client_ruby_mail")
+          if not os.path.exists(em_pc) and os.path.exists(rb_pc):
+              shutil.copytree(rb_pc, em_pc)
+          if os.path.exists(em_pc):
+              em_py = os.path.join(em_pc, "mail_app.py")
+              if not os.path.exists(em_py) or os.path.getsize(em_py) == 0:
+                  raw_rb = open(os.path.join(rb_pc, "mail_app.py"), "r", encoding="utf-8").read()
+                  raw_em = raw_rb.replace('APP_LABEL = "Ruby Mail"', 'APP_LABEL = "Emerald Mail"').replace('APP_MODE_FIXED = "ruby"', 'APP_MODE_FIXED = "emerald"').replace("client_ruby_final_v1", "client_emerald_final_v1")
+                  open(em_py, "w", encoding="utf-8").write(raw_em)
+
+          auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
+          if auto_url.startswith("https://"):
+              for pyf in glob.glob(os.path.join(src_root, "**/enterprise_core.py"), recursive=True):
+                  txt = open(pyf, "r", encoding="utf-8").read()
+                  if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
+                      open(pyf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
+
+          targets = [
+              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio", True),
+              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail", True),
+              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
+              ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
+              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin", True),
+              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "Admin_Pro", True),
+              ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault", True),
+              ("pc_builtin_application", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Built_In_Application", False),
+              ("pc_client_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B", False),
+              ("pc_client_mail_studio_dual", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Dual", False),
+              ("pc_suggested_mail_studio_ultra", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Ultra", False),
+              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal", True),
+              ("pc_personal_mail_studio_1b", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_1B_Personal", True),
+              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_Personal", True),
+              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_Personal", True),
+              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_Personal", True),
+              ("pc_admin_mail_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin_Personal", False),
           ]
-          subprocess.run(cmd, cwd=pc_dir, check=True)
-          exe_out = os.path.join(pc_dir, "dist", "AD_AI_Studio_PC.exe")
-          win_zip = os.path.abspath("AD_AI_Windows_PC_EXE_V14.zip")
+
+          def build_single_exe(item):
+              folder, entry_py, html_list, exe_name, is_req = item
+              fdir = os.path.join(src_root, folder)
+              if not os.path.exists(os.path.join(fdir, entry_py)):
+                  if is_req:
+                      raise RuntimeError(f"Missing PC folder or entry: {folder}/{entry_py}")
+                  return None
+              cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name]
+              for h in html_list:
+                  if os.path.exists(os.path.join(fdir, h)):
+                      cmd += ["--add-data", f"{h};."]
+              if os.path.exists(os.path.join(fdir, "app_icon.ico")):
+                  cmd += ["--icon", "app_icon.ico"]
+              cmd.append(entry_py)
+              res = subprocess.run(cmd, cwd=fdir, capture_output=True, text=True)
+              if res.returncode != 0:
+                  print(res.stdout[-2500:], res.stderr[-2500:])
+                  raise RuntimeError(f"PyInstaller failed for {exe_name}")
+              built_exe = os.path.join(fdir, "dist", f"{exe_name}.exe")
+              dst_exe = os.path.join(stage_exes, f"{exe_name}.exe")
+              shutil.copy2(built_exe, dst_exe)
+              print(f"Built {exe_name}.exe ({os.path.getsize(dst_exe):,} bytes)")
+              return dst_exe
+
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              futures = [pool.submit(build_single_exe, t) for t in targets]
+              for fut in as_completed(futures):
+                  fut.result()
+
+          win_zip = os.path.join(out_win, "Windows_All_EXEs_V1.zip")
           with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
-              wz.write(exe_out, "AD_AI_Studio_PC.exe")
-              wz.write("Admin_Panel/AD_AI_Admin_Panel.html", "AD_AI_Admin_Panel.html")
-          subprocess.run(["gh", "release", "upload", os.environ["RELEASE_TAG"], exe_out, win_zip, "--clobber", "--repo", os.environ["REPO"]], check=True)
+              for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
+                  wz.write(ef, os.path.basename(ef))
+              # Also bundle Web_App_Studio_V1 inside Windows_All_EXEs_V1.zip for instant browser/desktop launch
+              web_dir = os.path.join(src_root, "Web_App_Studio_V1")
+              if os.path.isdir(web_dir):
+                  for wr, _, wfiles in os.walk(web_dir):
+                      for wf in sorted(wfiles):
+                          wfp = os.path.join(wr, wf)
+                          wz.write(wfp, os.path.join("Web_App_Studio", os.path.relpath(wfp, web_dir)))
+
+          print(f"Packed Windows_All_EXEs_V1.zip ({os.path.getsize(win_zip):,} bytes)")
+
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPO"]
+          for attempt in range(1, 4):
+              print(f"Uploading Windows_All_EXEs_V1.zip to Release {tag} (attempt {attempt})...")
+              up = subprocess.run(["gh", "release", "upload", tag, win_zip, "--clobber", "--repo", repo], capture_output=True, text=True)
+              if up.returncode == 0:
+                  print("Uploaded Windows_All_EXEs_V1.zip successfully!")
+                  break
+              print("Upload retry note:", up.stderr)
+              time.sleep(3 * attempt)
+          else:
+              raise RuntimeError("Failed to upload Windows_All_EXEs_V1.zip")
+
+  finalize-clean-repo:
+    needs: [prepare-clean-release, build-android-and-data-zip, build-windows-exes-zip]
+    runs-on: ubuntu-latest
+    env:
+      BRANCH_NAME: ${{ github.event.repository.default_branch }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+
+      - name: Clean Cluttered Repo Files, Preserve Clean SOURCE_BUNDLE_V1.zip & Mark Green Checkmark
+        shell: python
+        run: |
+          import json, os, re, shutil, zipfile, subprocess, urllib.request
+
+          def bundle_epoch(fn):
+              try:
+                  with zipfile.ZipFile(fn) as zf:
+                      if not any("android_client_mail_studio" in n for n in zf.namelist()):
+                          return None
+                      ep = 1
+                      if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
+                          m = re.search(r"FINAL_EPOCH=(\d+)", zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore"))
+                          if m: ep = int(m.group(1))
+                      return (ep, os.path.getmtime(fn))
+              except Exception:
+                  return None
+
+          candidates = []
+          for f in os.listdir("."):
+              if os.path.isfile(f) and f.lower().endswith(".zip"):
+                  rk = bundle_epoch(f)
+                  if rk is not None:
+                      candidates.append((rk, f))
+
+          if candidates:
+              candidates.sort(key=lambda x: x[0], reverse=True)
+              winner = candidates[0][1]
+              if winner != "SOURCE_BUNDLE_V1.zip":
+                  shutil.copy2(winner, "SOURCE_BUNDLE_V1.zip")
+              keep_set = {".git", ".github", "SOURCE_BUNDLE_V1.zip", "README.md", "README.txt"}
+              for item in os.listdir("."):
+                  if item not in keep_set:
+                      subprocess.run(["git", "rm", "-rf", "--ignore-unmatch", item], check=False)
+                      if os.path.isdir(item): shutil.rmtree(item, ignore_errors=True)
+                      elif os.path.exists(item): os.remove(item)
+              subprocess.run(["git", "add", "SOURCE_BUNDLE_V1.zip", ".github"], check=False)
+              if subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip():
+                  subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+                  subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
+                  subprocess.run(["git", "commit", "-m", "chore: clean repo keeping latest SOURCE_BUNDLE_V1.zip [skip ci]"], check=True)
+                  branch = os.environ.get("BRANCH_NAME") or "main"
+                  if subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], check=False).returncode == 0:
+                      new_sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+                      tok = os.environ.get("GITHUB_TOKEN", "")
+                      repo = os.environ.get("REPO", "")
+                      run_id = os.environ.get("RUN_ID", "")
+                      if tok and repo and new_sha:
+                          payload = json.dumps({
+                              "state": "success",
+                              "context": "Mail Studio Suite V1.0 Clean Release",
+                              "description": "Published 7 APKs, APKs ZIP, Windows EXEs ZIP & Full Data SOURCE_BUNDLE_V1.zip",
+                              "target_url": f"https://github.com/{repo}/actions/runs/{run_id}",
+                          }).encode("utf-8")
+                          req = urllib.request.Request(
+                              f"https://api.github.com/repos/{repo}/statuses/{new_sha}",
+                              data=payload,
+                              headers={
+                                  "Authorization": f"Bearer {tok}",
+                                  "Accept": "application/vnd.github+json",
+                                  "Content-Type": "application/json",
+                              },
+                              method="POST",
+                          )
+                          try: urllib.request.urlopen(req, timeout=10).read()
+                          except Exception: pass
