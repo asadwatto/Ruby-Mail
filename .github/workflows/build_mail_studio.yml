@@ -219,6 +219,14 @@ jobs:
                       _mt = _mt.replace(_p_anc, _p_anc + chr(10) + _radar_blk, 1)
                   open(_maf, "w", encoding="utf-8").write(_mt)
                   print("Auto-healed MainActivity.java scope:", _maf)
+          # Auto-heal MainActivity.java argument order if building from v20 bundle
+          for _maf2 in glob.glob(os.path.join(src_root, "**/MainActivity.java"), recursive=True):
+              _mt2 = open(_maf2, "r", encoding="utf-8").read()
+              if ', "ruby", IS_PERSONAL, APP_TITLE)' in _mt2 or ', "baba", IS_PERSONAL, APP_TITLE)' in _mt2:
+                  _mt2 = _mt2.replace(', "ruby", IS_PERSONAL, APP_TITLE)', ', "ruby", APP_TITLE, IS_PERSONAL)')
+                  _mt2 = _mt2.replace(', "baba", IS_PERSONAL, APP_TITLE)', ', "baba", APP_TITLE, IS_PERSONAL)')
+                  open(_maf2, "w", encoding="utf-8").write(_mt2)
+                  print("Auto-healed jumpOrOpenCustomMail arg order:", _maf2)
           for html_asset in glob.glob(os.path.join(src_root, "**/src/main/assets/*.html"), recursive=True):
               os.remove(html_asset)
           for adir in sorted(glob.glob(os.path.join(src_root, "android_*"))):
