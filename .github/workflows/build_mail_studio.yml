@@ -101,7 +101,7 @@ jobs:
               "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no}",
               "body": (
                   "### Mail Studio Suite V1.0 Verified Clean Release\n"
-                  "- **7 Main Android APKs**: `Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk` (Single Master Admin), `API_Vault.apk`, `Built_In_Application.apk`\n"
+                  "- **9 Main Android APKs**: `Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
                   "- **Extra & Personal Android APKs ZIP**: `All_In_One_Suite_APKs_V1.zip`\n"
                   "- **All Windows PC EXEs ZIP**: `Windows_All_EXEs_V1.zip`\n"
                   "- **Verified Error-Free Master Bundle ZIP**: `SOURCE_BUNDLE_V1.zip`"
@@ -282,6 +282,8 @@ jobs:
               ("android_client_ruby_mail", "Ruby_Mail.apk"),
               ("android_client_emerald_mail", "Emerald_Mail.apk"),
               ("android_ultra_admin_panel", "Asad_Admin.apk"),
+              ("android_dpadmin_pro", "Admin_Pro.apk"),
+              ("android_100_plus_studio", "100_Plus_Features_Studio.apk"),
               ("android_asad_mail_api_vault", "API_Vault.apk"),
               ("android_builtin_application", "Built_In_Application.apk"),
           ]
@@ -450,6 +452,8 @@ jobs:
               ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
               ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
               ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin", True),
+              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "Admin_Pro", True),
+              ("pc_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio", True),
               ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault", True),
               ("pc_builtin_application", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Built_In_Application", True),
               ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal", True),
@@ -498,6 +502,12 @@ jobs:
                       for wf in sorted(wfiles):
                           wfp = os.path.join(wr, wf)
                           wz.write(wfp, os.path.join("Web_App_Studio", os.path.relpath(wfp, web_dir)))
+              w100_dir = os.path.join(src_root, "Web_100_Plus_Studio")
+              if os.path.isdir(w100_dir):
+                  for wr2, _, wf2s in os.walk(w100_dir):
+                      for wf2 in sorted(wf2s):
+                          p2 = os.path.join(wr2, wf2)
+                          wz.write(p2, os.path.join("Web_100_Plus_Studio", os.path.relpath(p2, w100_dir)))
 
           print(f"Packed Windows_All_EXEs_V1.zip ({os.path.getsize(win_zip):,} bytes)")
 
