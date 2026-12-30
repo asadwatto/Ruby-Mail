@@ -101,7 +101,7 @@ jobs:
               "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no}",
               "body": (
                   "### Mail Studio Suite V1.0 Verified Clean Release\n"
-                  "- **9 Main Android APKs**: `Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
+                  "- **10 Main Android APKs**: `Mail_Studio.apk`, `Simple_Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
                   "- **Extra & Personal Android APKs ZIP**: `All_In_One_Suite_APKs_V1.zip`\n"
                   "- **All Windows PC EXEs ZIP**: `Windows_All_EXEs_V1.zip`\n"
                   "- **Verified Error-Free Master Bundle ZIP**: `SOURCE_BUNDLE_V1.zip`"
@@ -304,6 +304,7 @@ jobs:
 
           main_7_targets = [
               ("android_client_mail_studio", "Mail_Studio.apk"),
+              ("android_simple_mail_studio", "Simple_Mail_Studio.apk"),
               ("android_client_baba_mail", "Baba_Mail.apk"),
               ("android_client_ruby_mail", "Ruby_Mail.apk"),
               ("android_client_emerald_mail", "Emerald_Mail.apk"),
@@ -316,9 +317,11 @@ jobs:
 
           extra_suite_targets = [
               ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
+              ("android_personal_simple_mail_studio", "Simple_Mail_Studio_Personal.apk"),
               ("android_personal_baba_mail", "Baba_Mail_Personal.apk"),
               ("android_personal_ruby_original", "Ruby_Mail_Personal.apk"),
               ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk"),
+              ("android_personal_100_plus_studio", "100_Plus_Features_Studio_Personal.apk"),
           ]
 
           def build_apk(folder, dest_path):
@@ -339,14 +342,16 @@ jobs:
               build_apk(folder, os.path.join(extra_stage, out_name))
 
           suite_zip = os.path.join(out_main, "All_In_One_Suite_APKs_V1.zip")
+          pers_zip = os.path.join(out_main, "Personal_All_APKs_V1.zip")
           with zipfile.ZipFile(suite_zip, "w", zipfile.ZIP_DEFLATED) as sz:
               for f in sorted(glob.glob(os.path.join(extra_stage, "*.apk"))):
                   sz.write(f, os.path.basename(f))
+          shutil.copy2(suite_zip, pers_zip)
 
-          # Upload 7 Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip directly to Release
+          # Upload 9 Main APKs + Personal_All_APKs_V1.zip + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip directly to Release
           tag = os.environ["RELEASE_TAG"]
           repo = os.environ["REPO"]
-          to_upload = sorted(glob.glob(os.path.join(out_main, "*.apk"))) + [suite_zip, full_data_zip]
+          to_upload = sorted(glob.glob(os.path.join(out_main, "*.apk"))) + [pers_zip, suite_zip, full_data_zip]
           for fpath in to_upload:
               for attempt in range(1, 4):
                   print(f"Uploading {os.path.basename(fpath)} to Release {tag} (attempt {attempt})...")
@@ -474,6 +479,7 @@ jobs:
 
           targets = [
               ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio", True),
+              ("pc_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio", True),
               ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail", True),
               ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
               ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
@@ -483,9 +489,11 @@ jobs:
               ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault", True),
               ("pc_builtin_application", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Built_In_Application", True),
               ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal", True),
+              ("pc_personal_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio_Personal", True),
               ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_Personal", True),
               ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_Personal", True),
               ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_Personal", True),
+              ("pc_personal_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio_Personal", True),
           ]
 
           def build_single_exe(item):
