@@ -5,6 +5,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+concurrency:
+  group: mail-studio-release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
   actions: write
@@ -81,13 +85,13 @@ jobs:
           rel_payload = {
               "tag_name": tag_name,
               "target_commitish": branch,
-              "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no} (v25)",
+              "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no} (v26)",
               "body": (
-                  "### Mail Studio Suite V1.0 Verified Clean Release (v25)\n"
+                  "### Mail Studio Suite V1.0 Verified Clean Release (v26)\n"
                   "- **10 Main Android APKs**: `Mail_Studio.apk`, `Simple_Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
                   "- **Personal No-Key Android APKs ZIP**: `Personal_All_APKs_V1.zip` & `All_In_One_Suite_APKs_V1.zip`\n"
                   "- **All Windows PC EXEs & Web Apps ZIP**: `Windows_All_EXEs_V1.zip`\n"
-                  "- **Versioned Source Bundle & Workflow Backup**: `SOURCE_BUNDLE_V1-v25.zip` & `build_mail_studio-v25.yml`"
+                  "- **Versioned Source Bundle & Workflow Backup**: `SOURCE_BUNDLE_V1-v26.zip` & `build_mail_studio-v26.yml`"
               ),
               "draft": False,
               "prerelease": False,
@@ -155,7 +159,7 @@ jobs:
           os.makedirs(out_main, exist_ok=True)
           os.makedirs(extra_stage, exist_ok=True)
 
-          chosen_bundle_name = "SOURCE_BUNDLE_V1-v25.zip"
+          chosen_bundle_name = "SOURCE_BUNDLE_V1-v26.zip"
           def extract_best_bundle():
               global chosen_bundle_name
               zips = [z for z in glob.glob("*.zip") if os.path.isfile(z)]
@@ -175,11 +179,11 @@ jobs:
               valid = [z for z in sorted(zips, key=rank, reverse=True) if rank(z)[0] >= 0]
               if valid:
                   bname = os.path.basename(valid[0])
-                  # Clean Windows browser "(1)" suffix if present while keeping exact versioned name like SOURCE_BUNDLE_V1-v25.zip!
+                  # Clean Windows browser "(1)" suffix if present while keeping exact versioned name like SOURCE_BUNDLE_V1-v26.zip!
                   bname_clean = re.sub(r"\s*\(\d+\)(?=\.zip$)", "", bname)
-                  chosen_bundle_name = bname_clean if ("-v" in bname_clean or "V1" in bname_clean) else "SOURCE_BUNDLE_V1-v25.zip"
+                  chosen_bundle_name = bname_clean if ("-v" in bname_clean or "V1" in bname_clean) else "SOURCE_BUNDLE_V1-v26.zip"
                   if chosen_bundle_name == "SOURCE_BUNDLE_V1.zip":
-                      chosen_bundle_name = "SOURCE_BUNDLE_V1-v25.zip"
+                      chosen_bundle_name = "SOURCE_BUNDLE_V1-v26.zip"
                   with zipfile.ZipFile(valid[0]) as zf:
                       zf.extractall(work_root)
                   print("Extracted bundle:", valid[0], "-> Release Bundle Name:", chosen_bundle_name)
@@ -286,7 +290,7 @@ jobs:
 
           # Auto-increment versionCode (100 + run_number) so every update installs IN-PLACE without uninstalling old app!
           run_num = max(1, int(os.environ.get("RUN_NO") or "1"))
-          dyn_vcode = 100 + run_num
+          dyn_vcode = 300 + run_num
           dyn_vname = f"1.{dyn_vcode}"
           for bg_f in glob.glob(os.path.join(src_root, "android_*/app/build.gradle")):
               bgt = open(bg_f, "r", encoding="utf-8").read()
@@ -351,13 +355,13 @@ jobs:
                   sz.write(f, os.path.basename(f))
           shutil.copy2(suite_zip, pers_zip)
 
-          # Prepare exact Versioned Bundle ZIP (e.g. SOURCE_BUNDLE_V1-v25.zip) + Workflow YAML Backup for Release Assets!
+          # Prepare exact Versioned Bundle ZIP (e.g. SOURCE_BUNDLE_V1-v26.zip) + Workflow YAML Backup for Release Assets!
           versioned_data_zip = os.path.join(out_main, chosen_bundle_name)
           if os.path.abspath(versioned_data_zip) != os.path.abspath(full_data_zip):
               shutil.copy2(full_data_zip, versioned_data_zip)
 
           ver_match = re.search(r"(-v[0-9]+)", chosen_bundle_name)
-          ver_suffix = ver_match.group(1) if ver_match else "-v25"
+          ver_suffix = ver_match.group(1) if ver_match else "-v26"
           yml_release_copy = os.path.join(out_main, f"build_mail_studio{ver_suffix}.yml")
           if os.path.exists(".github/workflows/build_mail_studio.yml"):
               shutil.copy2(".github/workflows/build_mail_studio.yml", yml_release_copy)
@@ -385,7 +389,7 @@ jobs:
               else:
                   raise RuntimeError(f"Failed to upload {fpath} to release {tag}")
 
-          # ONLY CLEAN CLUTTER IN REPO ROOT (keep exact versioned bundle e.g. SOURCE_BUNDLE_V1-v25.zip + .github in root; NEVER touch Release assets!)
+          # ONLY CLEAN CLUTTER IN REPO ROOT (keep exact versioned bundle e.g. SOURCE_BUNDLE_V1-v26.zip + .github in root; NEVER touch Release assets!)
           try:
               shutil.rmtree(work_root, ignore_errors=True)
               shutil.rmtree(extra_stage, ignore_errors=True)
