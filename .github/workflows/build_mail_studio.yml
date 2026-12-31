@@ -62,7 +62,6 @@ jobs:
                   print("API note:", method, path, e)
                   return 0, {}
 
-          # 1. Free up GitHub Actions Artifact quota automatically
           st_a, arts = api("GET", "/actions/artifacts?per_page=100")
           if st_a == 200 and isinstance(arts, dict):
               for art in arts.get("artifacts", []):
@@ -70,8 +69,6 @@ jobs:
                   if aid:
                       api("DELETE", f"/actions/artifacts/{aid}")
 
-          # 2. NEVER DELETE PREVIOUS PUBLISHED RELEASES OR THEIR ASSETS!
-          #    Only clean up unpublished leftover draft stubs so every published release & its assets stay safe forever.
           st_r, rels = api("GET", "/releases?per_page=50")
           if st_r == 200 and isinstance(rels, list):
               for rel in rels:
@@ -80,18 +77,17 @@ jobs:
                       if rid:
                           api("DELETE", f"/releases/{rid}")
 
-          # 3. Create LIVE PUBLISHED Release immediately (never stuck in Draft!)
           tag_name = f"mail-suite-v1-{run_no}"
           rel_payload = {
               "tag_name": tag_name,
               "target_commitish": branch,
-              "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no} (v29)",
+              "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no} (v30)",
               "body": (
-                  "### Mail Studio Suite V1.0 Verified Clean Release (v29)\n"
-                  "- **10 Main Android APKs**: `Mail_Studio.apk`, `Simple_Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
+                  "### Mail Studio Suite V1.0 Verified Clean Release (v30)\n"
+                  "- **11 Main Android APKs**: `Mail_Studio.apk`, `Simple_Mail_Studio.apk`, `Ruby_Simple_Clean.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
                   "- **Personal No-Key Android APKs ZIP**: `Personal_All_APKs_V1.zip` & `All_In_One_Suite_APKs_V1.zip`\n"
                   "- **All Windows PC EXEs & Web Apps ZIP**: `Windows_All_EXEs_V1.zip`\n"
-                  "- **Versioned Source Bundle & Workflow Backup**: `SOURCE_BUNDLE_V1-v29.zip` & `build_mail_studio-v29.yml`"
+                  "- **Versioned Source Bundle & Workflow Backup**: `SOURCE_BUNDLE_V1-v30.zip` & `build_mail_studio-v30.yml`"
               ),
               "draft": False,
               "prerelease": False,
@@ -102,7 +98,6 @@ jobs:
               raise RuntimeError(f"Failed to create GitHub Release {tag_name}: status={st_c}")
           print("Created live published release:", tag_name, "id=", created.get("id"))
 
-          # 4. Verify live Firebase RTDB
           fb_url = "https://asad-admin-8dc04-default-rtdb.firebaseio.com"
           try:
               req = urllib.request.Request(fb_url + "/.json?shallow=true", headers={"Accept": "application/json"})
@@ -142,7 +137,7 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Build 7 Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip & Upload Direct to Release
+      - name: Build Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip & Upload Direct to Release
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -150,7 +145,7 @@ jobs:
             (yes 2>/dev/null || true) | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
           python3 - << 'EOF'
-          import os, re, time, glob, shutil, zipfile, subprocess
+          import os, re, time, glob, shutil, zipfile, subprocess, base64 as _b64
 
           work_root = os.path.abspath("_u_build")
           out_main = os.path.abspath("out_main_apks")
@@ -159,7 +154,7 @@ jobs:
           os.makedirs(out_main, exist_ok=True)
           os.makedirs(extra_stage, exist_ok=True)
 
-          chosen_bundle_name = "SOURCE_BUNDLE_V1-v29.zip"
+          chosen_bundle_name = "SOURCE_BUNDLE_V1-v30.zip"
           def extract_best_bundle():
               global chosen_bundle_name
               zips = [z for z in glob.glob("*.zip") if os.path.isfile(z)]
@@ -179,11 +174,10 @@ jobs:
               valid = [z for z in sorted(zips, key=rank, reverse=True) if rank(z)[0] >= 0]
               if valid:
                   bname = os.path.basename(valid[0])
-                  # Clean Windows browser "(1)" suffix if present while keeping exact versioned name like SOURCE_BUNDLE_V1-v29.zip!
                   bname_clean = re.sub(r"\s*\(\d+\)(?=\.zip$)", "", bname)
-                  chosen_bundle_name = bname_clean if ("-v" in bname_clean or "V1" in bname_clean) else "SOURCE_BUNDLE_V1-v29.zip"
+                  chosen_bundle_name = bname_clean if ("-v" in bname_clean or "V1" in bname_clean) else "SOURCE_BUNDLE_V1-v30.zip"
                   if chosen_bundle_name == "SOURCE_BUNDLE_V1.zip":
-                      chosen_bundle_name = "SOURCE_BUNDLE_V1-v29.zip"
+                      chosen_bundle_name = "SOURCE_BUNDLE_V1-v30.zip"
                   with zipfile.ZipFile(valid[0]) as zf:
                       zf.extractall(work_root)
                   print("Extracted bundle:", valid[0], "-> Release Bundle Name:", chosen_bundle_name)
@@ -193,46 +187,24 @@ jobs:
           extracted = extract_best_bundle()
           src_root = work_root if extracted else os.path.abspath(".")
 
-          # Ensure clean Java & workflow inside work_root before packing full data SOURCE_BUNDLE_V1.zip
-          import base64 as _b64
-          _clean_bima = _b64.b64decode("cGFja2FnZSBjb20uYXNhZGZpbmFsLmJ1aWx0aW5hcHAudjE7CgppbXBvcnQgYW5kcm9pZC5hcHAuQWN0aXZpdHk7CmltcG9ydCBhbmRyb2lkLmNvbnRlbnQuQ2xpcERhdGE7CmltcG9ydCBhbmRyb2lkLmNvbnRlbnQuQ2xpcGJvYXJkTWFuYWdlcjsKaW1wb3J0IGFuZHJvaWQuY29udGVudC5Db250ZXh0OwppbXBvcnQgYW5kcm9pZC5jb250ZW50LkludGVudDsKaW1wb3J0IGFuZHJvaWQuZ3JhcGhpY3MuQ29sb3I7CmltcG9ydCBhbmRyb2lkLm9zLkJ1bmRsZTsKaW1wb3J0IGFuZHJvaWQudmlldy5XaW5kb3c7CmltcG9ydCBhbmRyb2lkLndlYmtpdC5KYXZhc2NyaXB0SW50ZXJmYWNlOwppbXBvcnQgYW5kcm9pZC53ZWJraXQuV2ViU2V0dGluZ3M7CmltcG9ydCBhbmRyb2lkLndlYmtpdC5XZWJWaWV3OwppbXBvcnQgYW5kcm9pZC53ZWJraXQuV2ViVmlld0NsaWVudDsKaW1wb3J0IGFuZHJvaWQud2lkZ2V0LlRvYXN0OwoKLyoqCiAqIENsZWFuIFN0YW5kYWxvbmUgRHJvcC1pbiBCdWlsdEluTWFpbEFjdGl2aXR5IChTdGFuZGFyZCArIEdhbWVwYWQgRW11bGF0b3IgTW9kZSkKICogZm9yIE1UIE1hbmFnZXIgKGNsYXNzZXMxNC5kZXgpICYgQW5kcm9pZCBTdHVkaW8hCiAqIExhdW5jaCBmcm9tIEFOWSBTbWFsaSBtZXRob2QgdmlhOiBCdWlsdEluTWFpbEFjdGl2aXR5Lm9wZW4oY29udGV4dCk7CiAqLwpwdWJsaWMgY2xhc3MgQnVpbHRJbk1haWxBY3Rpdml0eSBleHRlbmRzIEFjdGl2aXR5IHsKICAgIHByaXZhdGUgV2ViVmlldyB3ZWJWaWV3OwoKICAgIHB1YmxpYyBzdGF0aWMgdm9pZCBvcGVuKENvbnRleHQgY3R4KSB7CiAgICAgICAgaWYgKGN0eCA9PSBudWxsKSByZXR1cm47CiAgICAgICAgdHJ5IHsKICAgICAgICAgICAgSW50ZW50IGkgPSBuZXcgSW50ZW50KGN0eCwgQnVpbHRJbk1haWxBY3Rpdml0eS5jbGFzcyk7CiAgICAgICAgICAgIGkuYWRkRmxhZ3MoSW50ZW50LkZMQUdfQUNUSVZJVFlfTkVXX1RBU0spOwogICAgICAgICAgICBjdHguc3RhcnRBY3Rpdml0eShpKTsKICAgICAgICB9IGNhdGNoIChUaHJvd2FibGUgaWdub3JlZCkge30KICAgIH0KCiAgICBAT3ZlcnJpZGUKICAgIHByb3RlY3RlZCB2b2lkIG9uQ3JlYXRlKEJ1bmRsZSBzYXZlZEluc3RhbmNlU3RhdGUpIHsKICAgICAgICBzdXBlci5vbkNyZWF0ZShzYXZlZEluc3RhbmNlU3RhdGUpOwogICAgICAgIHJlcXVlc3RXaW5kb3dGZWF0dXJlKFdpbmRvdy5GRUFUVVJFX05PX1RJVExFKTsKICAgICAgICB3ZWJWaWV3ID0gbmV3IFdlYlZpZXcodGhpcyk7CiAgICAgICAgd2ViVmlldy5zZXRCYWNrZ3JvdW5kQ29sb3IoQ29sb3IucGFyc2VDb2xvcigiIzA1MDcwQyIpKTsKICAgICAgICBXZWJTZXR0aW5ncyB3cyA9IHdlYlZpZXcuZ2V0U2V0dGluZ3MoKTsKICAgICAgICB3cy5zZXRKYXZhU2NyaXB0RW5hYmxlZCh0cnVlKTsKICAgICAgICB3cy5zZXREb21TdG9yYWdlRW5hYmxlZCh0cnVlKTsKICAgICAgICB3cy5zZXRNaXhlZENvbnRlbnRNb2RlKFdlYlNldHRpbmdzLk1JWEVEX0NPTlRFTlRfQUxXQVlTX0FMTE9XKTsKICAgICAgICB3ZWJWaWV3LmFkZEphdmFzY3JpcHRJbnRlcmZhY2UobmV3IE1pbmlDbGlwQnJpZGdlKCksICJBc2FkQ2xpcCIpOwogICAgICAgIHdlYlZpZXcuc2V0V2ViVmlld0NsaWVudChuZXcgV2ViVmlld0NsaWVudCgpKTsKICAgICAgICBzZXRDb250ZW50Vmlldyh3ZWJWaWV3KTsKICAgICAgICB3ZWJWaWV3LmxvYWREYXRhV2l0aEJhc2VVUkwoImh0dHBzOi8vbG9jYWwuYXNhZHdhdHRvLmFwcC8iLCBXSURHRVRfSFRNTCwgInRleHQvaHRtbCIsICJVVEYtOCIsIG51bGwpOwogICAgfQoKICAgIHB1YmxpYyBjbGFzcyBNaW5pQ2xpcEJyaWRnZSB7CiAgICAgICAgQEphdmFzY3JpcHRJbnRlcmZhY2UKICAgICAgICBwdWJsaWMgdm9pZCBjb3B5KFN0cmluZyB0eHQpIHsKICAgICAgICAgICAgcnVuT25VaVRocmVhZCgoKSAtPiB7CiAgICAgICAgICAgICAgICB0cnkgewogICAgICAgICAgICAgICAgICAgIENsaXBib2FyZE1hbmFnZXIgY20gPSAoQ2xpcGJvYXJkTWFuYWdlcikgZ2V0U3lzdGVtU2VydmljZShDb250ZXh0LkNMSVBCT0FSRF9TRVJWSUNFKTsKICAgICAgICAgICAgICAgICAgICBpZiAoY20gIT0gbnVsbCkgY20uc2V0UHJpbWFyeUNsaXAoQ2xpcERhdGEubmV3UGxhaW5UZXh0KCJNYWlsIiwgdHh0ICE9IG51bGwgPyB0eHQgOiAiIikpOwogICAgICAgICAgICAgICAgICAgIFRvYXN0Lm1ha2VUZXh0KEJ1aWx0SW5NYWlsQWN0aXZpdHkudGhpcywgIkNvcGllZDogIiArIHR4dCwgVG9hc3QuTEVOR1RIX1NIT1JUKS5zaG93KCk7CiAgICAgICAgICAgICAgICB9IGNhdGNoIChUaHJvd2FibGUgaWdub3JlZCkge30KICAgICAgICAgICAgfSk7CiAgICAgICAgfQogICAgfQoKICAgIHByaXZhdGUgc3RhdGljIGZpbmFsIFN0cmluZyBXSURHRVRfSFRNTCA9CiAgICAgICAgIjwhRE9DVFlQRSBodG1sPjxodG1sPjxoZWFkPjxtZXRhIGNoYXJzZXQ9J1VURi04Jy8+PG1ldGEgbmFtZT0ndmlld3BvcnQnIGNvbnRlbnQ9J3dpZHRoPWRldmljZS13aWR0aCxpbml0aWFsLXNjYWxlPTEnLz4iICsKICAgICAgICAiPHN0eWxlPmJvZHl7bWFyZ2luOjA7YmFja2dyb3VuZDojMDUwNzBDO2NvbG9yOiNGOEZBRkM7Zm9udC1mYW1pbHk6c2Fucy1zZXJpZjtwYWRkaW5nOjEycHg7fSIgKwogICAgICAgICIuY2FyZHtiYWNrZ3JvdW5kOiMwQTBGMUM7Ym9yZGVyOjFweCBzb2xpZCAjMUUyOTNCO2JvcmRlci1yYWRpdXM6MTVweDtwYWRkaW5nOjEycHg7bWFyZ2luLWJvdHRvbToxMHB4O30iICsKICAgICAgICAiLmJ0bntib3JkZXI6MDtib3JkZXItcmFkaXVzOjEwcHg7cGFkZGluZzo5cHggMTJweDtmb250LXdlaWdodDo4MDA7Y3Vyc29yOnBvaW50ZXI7Y29sb3I6I2ZmZjtiYWNrZ3JvdW5kOiMyNTYzRUI7fSIgKwogICAgICAgICIuaW5we3dpZHRoOjEwMCU7Ym94LXNpemluZzpib3JkZXItYm94O2JhY2tncm91bmQ6IzA1MDcwQztib3JkZXI6MXB4IHNvbGlkICMyODM2NTU7Y29sb3I6I2ZmZjtib3JkZXItcmFkaXVzOjEwcHg7cGFkZGluZzo5cHg7Zm9udC1mYW1pbHk6bW9ub3NwYWNlO3RleHQtYWxpZ246Y2VudGVyO308L3N0eWxlPjwvaGVhZD48Ym9keT4iICsKICAgICAgICAiPGRpdiBjbGFzcz0nY2FyZCc+PGRpdiBzdHlsZT0nZGlzcGxheTpmbGV4O2p1c3RpZnktY29udGVudDpzcGFjZS1iZXR3ZWVuO2FsaWduLWl0ZW1zOmNlbnRlcjttYXJnaW4tYm90dG9tOjhweDsnPiIgKwogICAgICAgICI8YiBzdHlsZT0nZm9udC1zaXplOjE0LjVweDsnPkFzYWRXYXR0byBCdWlsdC1pbiBNYWlsPC9iPiIgKwogICAgICAgICI8c3BhbiBpZD0nY0JhZGdlJyBzdHlsZT0nZm9udC1zaXplOjExcHg7Y29sb3I6IzZlZTdiNztmb250LXdlaWdodDo5MDA7Jz5SZWFkeTwvc3Bhbj48L2Rpdj4iICsKICAgICAgICAiPGRpdiBzdHlsZT0nZGlzcGxheTpmbGV4O2dhcDo2cHg7bWFyZ2luLWJvdHRvbTo4cHg7Jz4iICsKICAgICAgICAiPGJ1dHRvbiBjbGFzcz0nYnRuJyBzdHlsZT0nZmxleDoxO2JhY2tncm91bmQ6I2JlMTIzYztmb250LXNpemU6MTEuNXB4Oycgb25jbGljaz1cInNldERvbSgnZ2VtYWlsLmNmZCcpXCI+UnVieSAoLmNmZCk8L2J1dHRvbj4iICsKICAgICAgICAiPGJ1dHRvbiBjbGFzcz0nYnRuJyBzdHlsZT0nZmxleDoxO2JhY2tncm91bmQ6I2MyNDEwYztmb250LXNpemU6MTEuNXB4Oycgb25jbGljaz1cInNldERvbSgnZG93bmxvYWRlcmJhYmEuY29tJylcIj5CYWJhIE1haWw8L2J1dHRvbj48L2Rpdj4iICsKICAgICAgICAiPGRpdiBzdHlsZT0nZGlzcGxheTpmbGV4O2dhcDo2cHg7YWxpZ24taXRlbXM6Y2VudGVyO21hcmdpbi1ib3R0b206OHB4Oyc+IiArCiAgICAgICAgIjxidXR0b24gY2xhc3M9J2J0bicgb25jbGljaz0nc3RlcE1haWwoLTEpJz4mIzk2NjQ7IFByZXY8L2J1dHRvbj4iICsKICAgICAgICAiPGlucHV0IGNsYXNzPSdpbnAnIGlkPSdkaWFsJyB2YWx1ZT0nMScgc3R5bGU9J3dpZHRoOjY4cHg7JyBvbmNoYW5nZT0nanVtcERpYWwoKScvPiIgKwogICAgICAgICI8YnV0dG9uIGNsYXNzPSdidG4nIHN0eWxlPSdmbGV4OjE7JyBvbmNsaWNrPSdzdGVwTWFpbCgxKSc+TmV4dCAmIzk2NTQ7PC9idXR0b24+PC9kaXY+IiArCiAgICAgICAgIjxkaXYgc3R5bGU9J2Rpc3BsYXk6ZmxleDtnYXA6NnB4O21hcmdpbi1ib3R0b206OHB4Oyc+IiArCiAgICAgICAgIjxpbnB1dCBjbGFzcz0naW5wJyBpZD0nZW0nIHZhbHVlPSdhc2FkMUBkb3dubG9hZGVyYmFiYS5jb20nLz4iICsKICAgICAgICAiPGJ1dHRvbiBjbGFzcz0nYnRuJyBzdHlsZT0nYmFja2dyb3VuZDojMDU5NjY5Oycgb25jbGljaz1cImNwKGRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdlbScpLnZhbHVlKVwiPkNvcHk8L2J1dHRvbj48L2Rpdj4iICsKICAgICAgICAiPGJ1dHRvbiBjbGFzcz0nYnRuJyBzdHlsZT0nd2lkdGg6MTAwJTtiYWNrZ3JvdW5kOiM3QzNBRUQ7JyBvbmNsaWNrPSdjaGsoKSc+Q2hlY2sgTGl2ZSBJbmJveCAmYW1wOyBPVFA8L2J1dHRvbj48L2Rpdj4iICsKICAgICAgICAiPGRpdiBjbGFzcz0nY2FyZCc+PGIgc3R5bGU9J2ZvbnQtc2l6ZToxMi41cHg7Y29sb3I6IzdkZDNmYzsnIGlkPSdzdCc+SW5ib3ggUmVhZHk8L2I+IiArCiAgICAgICAgIjxkaXYgaWQ9J2lieCcgc3R5bGU9J21hcmdpbi10b3A6OHB4O2ZvbnQtc2l6ZToxMnB4O2NvbG9yOiNjYmQ1ZTE7d2hpdGUtc3BhY2U6cHJlLXdyYXA7d29yZC1icmVhazpicmVhay13b3JkOyc+VGFwIENoZWNrIExpdmUgSW5ib3ggYWJvdmUuLi48L2Rpdj48L2Rpdj4iICsKICAgICAgICAiPHNjcmlwdD52YXIgY3VyRG9tPSdkb3dubG9hZGVyYmFiYS5jb20nLHNlcT0xLGxhc3RPdHA9Jyc7IiArCiAgICAgICAgImZ1bmN0aW9uIGNwKHQpe2lmKCF0KXJldHVybjtpZih3aW5kb3cuQXNhZENsaXApd2luZG93LkFzYWRDbGlwLmNvcHkodCk7ZWxzZSBpZihuYXZpZ2F0b3IuY2xpcGJvYXJkKW5hdmlnYXRvci5jbGlwYm9hcmQud3JpdGVUZXh0KHQpO30iICsKICAgICAgICAiZnVuY3Rpb24gY3BMYXN0KCl7Y3AobGFzdE90cCk7fSIgKwogICAgICAgICJmdW5jdGlvbiBzeW5jRW0oKXtkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnZGlhbCcpLnZhbHVlPXNlcTt2YXIgdj0nYXNhZCcrc2VxKydAJytjdXJEb207ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2VtJykudmFsdWU9djtjcCh2KTt9IiArCiAgICAgICAgImZ1bmN0aW9uIHNldERvbShkKXtjdXJEb209ZDtzeW5jRW0oKTt9IiArCiAgICAgICAgImZ1bmN0aW9uIHN0ZXBNYWlsKGQpe3NlcT1NYXRoLm1heCgxLHNlcStkKTtzeW5jRW0oKTtjaGsoKTt9IiArCiAgICAgICAgImZ1bmN0aW9uIGp1bXBEaWFsKCl7dmFyIG49cGFyc2VJbnQoU3RyaW5nKGRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdkaWFsJykudmFsdWUpLnJlcGxhY2UoJyMnLCcnKSwxMCl8fDE7c2VxPU1hdGgubWF4KDEsbik7c3luY0VtKCk7Y2hrKCk7fSIgKwogICAgICAgICJhc3luYyBmdW5jdGlvbiBjaGsoKXt2YXIgZT1kb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnZW0nKS52YWx1ZS50cmltKCk7ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3N0JykudGV4dENvbnRlbnQ9J0NoZWNraW5nICcrZSsnLi4uJzsiICsKICAgICAgICAidHJ5e3ZhciB1PWUuaW5kZXhPZignZG93bmxvYWRlcmJhYmEnKSE9PS0xP2F0b2IoJ2FIUjBjSE02THk5a2IzZHViRzloWkdWeVltRmlZUzVqYjIwdllYQnBMMjFsYzNOaFoyVnpMdz09JykrZW5jb2RlVVJJQ29tcG9uZW50KGUpOmF0b2IoJ2FIUjBjRG92THpZeUxqRTJPUzR5TkM0eU1qQTZNekF3TUM5blpYUXRiV1Z6YzJGblpYTXYnKStlbmNvZGVVUklDb21wb25lbnQoZSk7IiArCiAgICAgICAgInZhciByPWF3YWl0IGZldGNoKHUpO3ZhciB0PWF3YWl0IHIudGV4dCgpO3ZhciBsb3c9dC50b0xvd2VyQ2FzZSgpOyIgKwogICAgICAgICJpZihsb3cuaW5kZXhPZigncmVtb3ZlIHlvdXIgZW1haWwnKSE9PS0xKXtkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnY0JhZGdlJykudGV4dENvbnRlbnQ9JzF4IENyZWF0ZWQnO30iICsKICAgICAgICAidmFyIG09dC5tYXRjaCgvXFxiKFxcZHs1LDh9KVxcYi8pO2lmKG0pe2lmKGxhc3RPdHAhPT1tWzFdKXtsYXN0T3RwPW1bMV07Y3AobGFzdE90cCk7fWRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdzdCcpLmlubmVySFRNTD0nT1RQOiA8YiBzdHlsZT1jb2xvcjojMzRkMzk5PicrbVsxXSsnPC9iPiA8YnV0dG9uIG9uY2xpY2s9Y3BMYXN0KCkgc3R5bGU9YmFja2dyb3VuZDojMTBiOTgxO2JvcmRlcjowO2NvbG9yOiMwMDA7Zm9udC13ZWlnaHQ6OTAwO2JvcmRlci1yYWRpdXM6NnB4O3BhZGRpbmc6M3B4XzhweD5Db3B5PC9idXR0b24+Jzt9ZWxzZXtkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnc3QnKS50ZXh0Q29udGVudD0nQ2hlY2tlZCBMaXZlJzt9IiArCiAgICAgICAgImRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdpYngnKS50ZXh0Q29udGVudD10LnNsaWNlKDAsMTUwMCk7fWNhdGNoKGVycil7ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3N0JykudGV4dENvbnRlbnQ9J05ldHdvcmsgbm90ZTogJytlcnI7fX0iICsKICAgICAgICAic2V0SW50ZXJ2YWwoY2hrLDQwMDApOzwvc2NyaXB0PjwvYm9keT48L2h0bWw+IjsKfQo=").decode("utf-8")
-          for _bf in glob.glob(os.path.join(src_root, "**/BuiltInMailActivity.java"), recursive=True):
-              open(_bf, "w", encoding="utf-8").write(_clean_bima)
-          # Auto-heal MainActivity.java if building from v10 bundle
-          for _maf in glob.glob(os.path.join(src_root, "**/MainActivity.java"), recursive=True):
-              _mt = open(_maf, "r", encoding="utf-8").read()
-              _L_CLIP = "clipListener1b = () -> checkClipboardForAuto1bCode(false);"
-              _L_RAD  = "            if (floatAutoOtpFirst) {"
-              _L_ADD  = "            cmSys.addPrimaryClipChangedListener(clipListener1b);"
-              _bad_seq = _L_CLIP + chr(10) + _L_RAD
-              if _bad_seq in _mt and _L_ADD in _mt:
-                  _i1 = _mt.index(_bad_seq) + len(_L_CLIP) + 1
-                  _i2 = _mt.index(chr(10) + _L_ADD, _i1)
-                  _radar_blk = _mt[_i1:_i2]
-                  _mt = _mt[:_i1] + _mt[_i2 + 1:]
-                  _p_anc = "            renderFloatCardViews(seq, getAllowedProvsList(lic));" + chr(10) + "            checkClipboardForAuto1bCode(false);"
-                  if _p_anc in _mt:
-                      _mt = _mt.replace(_p_anc, _p_anc + chr(10) + _radar_blk, 1)
-                  open(_maf, "w", encoding="utf-8").write(_mt)
-                  print("Auto-healed MainActivity.java scope:", _maf)
-          # Auto-heal MainActivity.java argument order if building from v20 bundle
-          for _maf2 in glob.glob(os.path.join(src_root, "**/MainActivity.java"), recursive=True):
-              _mt2 = open(_maf2, "r", encoding="utf-8").read()
-              if ', "ruby", IS_PERSONAL, APP_TITLE)' in _mt2 or ', "baba", IS_PERSONAL, APP_TITLE)' in _mt2:
-                  _mt2 = _mt2.replace(', "ruby", IS_PERSONAL, APP_TITLE)', ', "ruby", APP_TITLE, IS_PERSONAL)')
-                  _mt2 = _mt2.replace(', "baba", IS_PERSONAL, APP_TITLE)', ', "baba", APP_TITLE, IS_PERSONAL)')
-                  open(_maf2, "w", encoding="utf-8").write(_mt2)
-                  print("Auto-healed jumpOrOpenCustomMail arg order:", _maf2)
+          for _maf3 in glob.glob(os.path.join(src_root, "**/MainActivity.java"), recursive=True):
+              _mt3 = open(_maf3, "r", encoding="utf-8").read()
+              if 'Returning to #" + lowestUnused' in _mt3:
+                  _mt3 = _mt3.replace(
+                      'final int limShow = maxNextJ;\n                        runOnUiThread(() -> Toast.makeText(MainActivity.this, "🔒 Max +" + limShow + " Next range reached! Returning to #" + lowestUnused',
+                      'final int limShow = maxNextJ;\n                        final int lowRet = lowestUnused;\n                        runOnUiThread(() -> Toast.makeText(MainActivity.this, "🔒 Max +" + limShow + " Next range reached! Returning to #" + lowRet'
+                  )
+                  open(_maf3, "w", encoding="utf-8").write(_mt3)
+                  print("Auto-healed lowestUnused lambda capture:", _maf3)
+
           for html_asset in glob.glob(os.path.join(src_root, "**/src/main/assets/*.html"), recursive=True):
               os.remove(html_asset)
+
           for adir in sorted(glob.glob(os.path.join(src_root, "android_*"))):
               if not os.path.isdir(adir):
                   continue
               sgf = os.path.join(adir, "settings.gradle")
               sgt = open(sgf, "r", encoding="utf-8").read() if os.path.exists(sgf) else ""
-              if "Built-in Application V1" in sgt:
-                  sgt = sgt.replace("Built-in Application V1", "android_builtin_application")
-                  open(sgf, "w", encoding="utf-8").write(sgt)
               if "pluginManagement" not in sgt or "google()" not in sgt or "include" not in sgt:
                   pname = os.path.basename(adir)
                   sgt_clean = (
@@ -254,7 +226,7 @@ jobs:
                       "include ':app'\n"
                   )
                   open(sgf, "w", encoding="utf-8").write(sgt_clean)
-                  print("Auto-healed settings.gradle for:", pname)
+
           for jf in glob.glob(os.path.join(src_root, "**/EnterpriseCloud.java"), recursive=True):
               txt = open(jf, "r", encoding="utf-8").read()
               changed_j = False
@@ -264,12 +236,6 @@ jobs:
               if 'decVaultStr("OS1WBBMdMgAa")' in txt:
                   txt = txt.replace('decVaultStr("OS1WBBMdMgAa"), decVaultStr("I3kTMRNiZWcABHNG")', 'decVaultStr("OV4AFCdMHxEW"), decVaultStr("I0oFBmdSRENXYANt")')
                   changed_j = True
-              if '"application/json", null)' in txt:
-                  txt = txt.replace('"application/json", null)', '"application/json", false)')
-                  changed_j = True
-              if '!q.matches("^[0-9]+$")' in txt:
-                  txt = txt.replace('!q.matches("^[0-9]+$")', '!q.matches("^\\d+$")')
-                  changed_j = True
               if changed_j:
                   open(jf, "w", encoding="utf-8").write(txt)
 
@@ -278,7 +244,6 @@ jobs:
               os.makedirs(os.path.dirname(wf_dst), exist_ok=True)
               shutil.copy2(".github/workflows/build_mail_studio.yml", wf_dst)
 
-          # Pack the complete Full Data & Source ZIP (SOURCE_BUNDLE_V1.zip) for the GitHub Release!
           full_data_zip = os.path.join(out_main, "SOURCE_BUNDLE_V1.zip")
           with zipfile.ZipFile(full_data_zip, "w", zipfile.ZIP_DEFLATED) as dz:
               for r_dir, d_names, f_names in os.walk(src_root):
@@ -287,11 +252,8 @@ jobs:
                       if fn.endswith(".zip") and r_dir == src_root:
                           continue
                       fp = os.path.join(r_dir, fn)
-                      rel = os.path.relpath(fp, src_root)
-                      dz.write(fp, rel)
-          print(f"Packed full data SOURCE_BUNDLE_V1.zip ({os.path.getsize(full_data_zip):,} bytes)")
+                      dz.write(fp, os.path.relpath(fp, src_root))
 
-          # Auto-increment versionCode (100 + run_number) so every update installs IN-PLACE without uninstalling old app!
           run_num = max(1, int(os.environ.get("RUN_NO") or "1"))
           dyn_vcode = 300 + run_num
           dyn_vname = f"1.{dyn_vcode}"
@@ -301,7 +263,6 @@ jobs:
               bgt = re.sub(r"versionName\s+'[^']+'", f"versionName '{dyn_vname}'", bgt)
               open(bg_f, "w", encoding="utf-8").write(bgt)
 
-          # Provision live Firebase URL ENCRYPTED via decVaultStr(...) so ZERO plaintext Firebase URL exists in DEX!
           auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
           if auto_url.startswith("https://"):
               _vk = b"AsadWattoV1_Shield_6023_Asad!"
@@ -315,271 +276,3 @@ jobs:
           main_7_targets = [
               ("android_client_mail_studio", "Mail_Studio.apk"),
               ("android_simple_mail_studio", "Simple_Mail_Studio.apk"),
-              ("android_ruby_simple_clean", "Ruby_Simple_Clean.apk"),
-              ("android_client_baba_mail", "Baba_Mail.apk"),
-              ("android_client_ruby_mail", "Ruby_Mail.apk"),
-              ("android_client_emerald_mail", "Emerald_Mail.apk"),
-              ("android_ultra_admin_panel", "Asad_Admin.apk"),
-              ("android_dpadmin_pro", "Admin_Pro.apk"),
-              ("android_100_plus_studio", "100_Plus_Features_Studio.apk"),
-              ("android_asad_mail_api_vault", "API_Vault.apk"),
-              ("android_builtin_application", "Built_In_Application.apk"),
-          ]
-
-          extra_suite_targets = [
-              ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
-              ("android_personal_simple_mail_studio", "Simple_Mail_Studio_Personal.apk"),
-              ("android_personal_baba_mail", "Baba_Mail_Personal.apk"),
-              ("android_personal_ruby_original", "Ruby_Mail_Personal.apk"),
-              ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk"),
-              ("android_personal_100_plus_studio", "100_Plus_Features_Studio_Personal.apk"),
-          ]
-
-          def build_apk(folder, dest_path):
-              pdir = os.path.join(src_root, folder)
-              if not os.path.exists(os.path.join(pdir, "app", "build.gradle")):
-                  raise RuntimeError(f"Missing Android folder: {folder}")
-              print("Building:", os.path.basename(dest_path))
-              r = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=pdir, capture_output=True, text=True)
-              if r.returncode != 0:
-                  print(r.stdout[-3000:], r.stderr[-3000:])
-                  raise RuntimeError(f"Build failed for {folder}")
-              apks = sorted(glob.glob(os.path.join(pdir, "app/build/outputs/apk/**/*.apk"), recursive=True))
-              shutil.copy2(apks[0], dest_path)
-
-          for folder, out_name in main_7_targets:
-              build_apk(folder, os.path.join(out_main, out_name))
-          for folder, out_name in extra_suite_targets:
-              build_apk(folder, os.path.join(extra_stage, out_name))
-
-          suite_zip = os.path.join(out_main, "All_In_One_Suite_APKs_V1.zip")
-          pers_zip = os.path.join(out_main, "Personal_All_APKs_V1.zip")
-          with zipfile.ZipFile(suite_zip, "w", zipfile.ZIP_DEFLATED) as sz:
-              for f in sorted(glob.glob(os.path.join(extra_stage, "*.apk"))):
-                  sz.write(f, os.path.basename(f))
-          shutil.copy2(suite_zip, pers_zip)
-
-          # Prepare exact Versioned Bundle ZIP (e.g. SOURCE_BUNDLE_V1-v29.zip) + Workflow YAML Backup for Release Assets!
-          versioned_data_zip = os.path.join(out_main, chosen_bundle_name)
-          if os.path.abspath(versioned_data_zip) != os.path.abspath(full_data_zip):
-              shutil.copy2(full_data_zip, versioned_data_zip)
-
-          ver_match = re.search(r"(-v[0-9]+)", chosen_bundle_name)
-          ver_suffix = ver_match.group(1) if ver_match else "-v29"
-          yml_release_copy = os.path.join(out_main, f"build_mail_studio{ver_suffix}.yml")
-          if os.path.exists(".github/workflows/build_mail_studio.yml"):
-              shutil.copy2(".github/workflows/build_mail_studio.yml", yml_release_copy)
-
-          # Carry forward any custom/older assets from the previous latest release ONLY IF not being freshly built,
-          # while uploading all fresh APKs, Versioned Bundle ZIP, and Workflow .yml to this Release!
-          tag = os.environ["RELEASE_TAG"]
-          repo = os.environ["REPO"]
-          to_upload = sorted(glob.glob(os.path.join(out_main, "*.apk"))) + [pers_zip, suite_zip, versioned_data_zip, full_data_zip]
-          if os.path.exists(yml_release_copy):
-              to_upload.append(yml_release_copy)
-          seen_up = set()
-          for fpath in to_upload:
-              bn = os.path.basename(fpath)
-              if bn in seen_up:
-                  continue
-              seen_up.add(bn)
-              for attempt in range(1, 4):
-                  print(f"Uploading {bn} to Release {tag} (attempt {attempt})...")
-                  up = subprocess.run(["gh", "release", "upload", tag, fpath, "--clobber", "--repo", repo], capture_output=True, text=True)
-                  if up.returncode == 0:
-                      break
-                  print("Upload retry note:", up.stderr)
-                  time.sleep(3 * attempt)
-              else:
-                  raise RuntimeError(f"Failed to upload {fpath} to release {tag}")
-
-          # ONLY CLEAN CLUTTER IN REPO ROOT (keep exact versioned bundle e.g. SOURCE_BUNDLE_V1-v29.zip + .github in root; NEVER touch Release assets!)
-          try:
-              shutil.rmtree(work_root, ignore_errors=True)
-              shutil.rmtree(extra_stage, ignore_errors=True)
-              shutil.copy2(versioned_data_zip, chosen_bundle_name)
-              shutil.rmtree(out_main, ignore_errors=True)
-              keep_set = {".git", ".github", chosen_bundle_name, "README.md", "README.txt"}
-              for item in os.listdir("."):
-                  if item not in keep_set:
-                      subprocess.run(["git", "rm", "-rf", "--ignore-unmatch", item], check=False)
-                      if os.path.isdir(item): shutil.rmtree(item, ignore_errors=True)
-                      elif os.path.exists(item): os.remove(item)
-              subprocess.run(["git", "add", chosen_bundle_name, ".github"], check=False)
-              if subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip():
-                  subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
-                  subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
-                  subprocess.run(["git", "commit", "-m", f"chore: clean root keeping {chosen_bundle_name} [skip ci]"], check=True)
-                  branch = os.environ.get("DEF_BRANCH") or "main"
-                  subprocess.run(["git", "pull", "--rebase", "origin", branch], check=False)
-                  subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], check=False)
-          except Exception as clean_err:
-              print("Repo clean note:", clean_err)
-
-          subprocess.run(["gh", "release", "edit", tag, "--draft=false", "--latest", "--repo", repo], check=False)
-          print("Android Release Assets Published Live:", tag)
-          EOF
-
-  build-windows-exes-zip:
-    needs: [prepare-clean-release]
-    runs-on: windows-latest
-    env:
-      AUTO_CLOUD_URL: ${{ needs.prepare-clean-release.outputs.auto_cloud_url }}
-      RELEASE_TAG: ${{ needs.prepare-clean-release.outputs.release_tag }}
-      RUN_NO: ${{ github.run_number }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 1
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Build All 16 Windows PC EXEs Into Windows_All_EXEs_V1.zip & Upload Direct to Release
-        shell: python
-        run: |
-          import os, re, sys, time, glob, shutil, zipfile, subprocess
-          from concurrent.futures import ThreadPoolExecutor, as_completed
-
-          subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
-
-          work_root = os.path.abspath("_w_build")
-          stage_exes = os.path.abspath("_stage_exes")
-          out_win = os.path.abspath("out_win_zip")
-          os.makedirs(work_root, exist_ok=True)
-          os.makedirs(stage_exes, exist_ok=True)
-          os.makedirs(out_win, exist_ok=True)
-
-          def extract_best_bundle():
-              zips = [z for z in glob.glob("*.zip") if os.path.isfile(z)]
-              def rank(zp):
-                  epoch = 1
-                  try:
-                      with zipfile.ZipFile(zp) as zf:
-                          if not any("pc_client_mail_studio" in n for n in zf.namelist()):
-                              return (-1, 0)
-                          if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
-                              raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore")
-                              m = re.search(r"FINAL_EPOCH=([0-9]+)", raw)
-                              if m: epoch = int(m.group(1))
-                  except Exception:
-                      return (-1, 0)
-                  return (epoch, os.path.getmtime(zp))
-              valid = [z for z in sorted(zips, key=rank, reverse=True) if rank(z)[0] >= 0]
-              if valid:
-                  with zipfile.ZipFile(valid[0]) as zf:
-                      zf.extractall(work_root)
-                  print("Extracted bundle for Windows EXEs:", valid[0])
-                  return True
-              return False
-
-          extracted = extract_best_bundle()
-          src_root = work_root if extracted else os.path.abspath(".")
-
-          # Auto-heal pc_client_emerald_mail if building from an older bundle
-          em_pc = os.path.join(src_root, "pc_client_emerald_mail")
-          rb_pc = os.path.join(src_root, "pc_client_ruby_mail")
-          if not os.path.exists(em_pc) and os.path.exists(rb_pc):
-              shutil.copytree(rb_pc, em_pc)
-          if os.path.exists(em_pc):
-              em_py = os.path.join(em_pc, "mail_app.py")
-              if not os.path.exists(em_py) or os.path.getsize(em_py) == 0:
-                  raw_rb = open(os.path.join(rb_pc, "mail_app.py"), "r", encoding="utf-8").read()
-                  raw_em = raw_rb.replace('APP_LABEL = "Ruby Mail"', 'APP_LABEL = "Emerald Mail"').replace('APP_MODE_FIXED = "ruby"', 'APP_MODE_FIXED = "emerald"').replace("client_ruby_final_v1", "client_emerald_final_v1")
-                  open(em_py, "w", encoding="utf-8").write(raw_em)
-
-          auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
-          if auto_url.startswith("https://"):
-              for pyf in glob.glob(os.path.join(src_root, "**/enterprise_core.py"), recursive=True):
-                  txt = open(pyf, "r", encoding="utf-8").read()
-                  if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
-                      open(pyf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
-
-          targets = [
-              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio", True),
-              ("pc_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio", True),
-              ("pc_ruby_simple_clean", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Simple_Clean", True),
-              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail", True),
-              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
-              ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
-              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin", True),
-              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "Admin_Pro", True),
-              ("pc_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio", True),
-              ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault", True),
-              ("pc_builtin_application", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Built_In_Application", True),
-              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal", True),
-              ("pc_personal_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio_Personal", True),
-              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_Personal", True),
-              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_Personal", True),
-              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_Personal", True),
-              ("pc_personal_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio_Personal", True),
-          ]
-
-          def build_single_exe(item):
-              folder, entry_py, html_list, exe_name, is_req = item
-              fdir = os.path.join(src_root, folder)
-              if not os.path.exists(os.path.join(fdir, entry_py)):
-                  if is_req:
-                      raise RuntimeError(f"Missing PC folder or entry: {folder}/{entry_py}")
-                  return None
-              cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name]
-              for h in html_list:
-                  if os.path.exists(os.path.join(fdir, h)):
-                      cmd += ["--add-data", f"{h};."]
-              if os.path.exists(os.path.join(fdir, "app_icon.ico")):
-                  cmd += ["--icon", "app_icon.ico"]
-              cmd.append(entry_py)
-              res = subprocess.run(cmd, cwd=fdir, capture_output=True, text=True)
-              if res.returncode != 0:
-                  print(res.stdout[-2500:], res.stderr[-2500:])
-                  raise RuntimeError(f"PyInstaller failed for {exe_name}")
-              built_exe = os.path.join(fdir, "dist", f"{exe_name}.exe")
-              dst_exe = os.path.join(stage_exes, f"{exe_name}.exe")
-              shutil.copy2(built_exe, dst_exe)
-              print(f"Built {exe_name}.exe ({os.path.getsize(dst_exe):,} bytes)")
-              return dst_exe
-
-          with ThreadPoolExecutor(max_workers=2) as pool:
-              futures = [pool.submit(build_single_exe, t) for t in targets]
-              for fut in as_completed(futures):
-                  fut.result()
-
-          win_zip = os.path.join(out_win, "Windows_All_EXEs_V1.zip")
-          with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
-              for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
-                  wz.write(ef, os.path.basename(ef))
-              # Also bundle Web_App_Studio_V1 inside Windows_All_EXEs_V1.zip for instant browser/desktop launch
-              web_dir = os.path.join(src_root, "Web_App_Studio_V1")
-              if os.path.isdir(web_dir):
-                  for wr, _, wfiles in os.walk(web_dir):
-                      for wf in sorted(wfiles):
-                          wfp = os.path.join(wr, wf)
-                          wz.write(wfp, os.path.join("Web_App_Studio", os.path.relpath(wfp, web_dir)))
-              w100_dir = os.path.join(src_root, "Web_100_Plus_Studio")
-              if os.path.isdir(w100_dir):
-                  for wr2, _, wf2s in os.walk(w100_dir):
-                      for wf2 in sorted(wf2s):
-                          p2 = os.path.join(wr2, wf2)
-                          wz.write(p2, os.path.join("Web_100_Plus_Studio", os.path.relpath(p2, w100_dir)))
-
-          print(f"Packed Windows_All_EXEs_V1.zip ({os.path.getsize(win_zip):,} bytes)")
-
-          tag = os.environ["RELEASE_TAG"]
-          repo = os.environ["REPO"]
-          for attempt in range(1, 4):
-              print(f"Uploading Windows_All_EXEs_V1.zip to Release {tag} (attempt {attempt})...")
-              up = subprocess.run(["gh", "release", "upload", tag, win_zip, "--clobber", "--repo", repo], capture_output=True, text=True)
-              if up.returncode == 0:
-                  print("Uploaded Windows_All_EXEs_V1.zip successfully!")
-                  break
-              print("Upload retry note:", up.stderr)
-              time.sleep(3 * attempt)
-          else:
-              raise RuntimeError("Failed to upload Windows_All_EXEs_V1.zip")
-
-          subprocess.run(["gh", "release", "edit", tag, "--draft=false", "--latest", "--repo", repo], check=False)
-          print("Windows EXEs uploaded to live Release:", tag)
