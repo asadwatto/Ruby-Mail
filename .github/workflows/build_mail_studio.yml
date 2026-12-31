@@ -137,7 +137,7 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Build Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip & Upload Direct to Release
+      - name: Build Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1-v30.zip & Upload Direct to Release
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -189,17 +189,12 @@ jobs:
 
           for _maf3 in glob.glob(os.path.join(src_root, "**/MainActivity.java"), recursive=True):
               _mt3 = open(_maf3, "r", encoding="utf-8").read()
-              if 'Returning to #" + lowestUnused' in _mt3:
-                  _mt3 = _mt3.replace(
-                      'final int limShow = maxNextJ;\n                        runOnUiThread(() -> Toast.makeText(MainActivity.this, "🔒 Max +" + limShow + " Next range reached! Returning to #" + lowestUnused',
-                      'final int limShow = maxNextJ;\n                        final int lowRet = lowestUnused;\n                        runOnUiThread(() -> Toast.makeText(MainActivity.this, "🔒 Max +" + limShow + " Next range reached! Returning to #" + lowRet'
-                  )
+              if '+ lowestUnused, Toast.LENGTH_SHORT)' in _mt3:
+                  _mt3 = _mt3.replace('final int limShow = maxNextJ;', 'final int limShow = maxNextJ; final int finalLowest = lowestUnused;').replace('+ lowestUnused, Toast.LENGTH_SHORT)', '+ finalLowest, Toast.LENGTH_SHORT)')
                   open(_maf3, "w", encoding="utf-8").write(_mt3)
-                  print("Auto-healed lowestUnused lambda capture:", _maf3)
 
           for html_asset in glob.glob(os.path.join(src_root, "**/src/main/assets/*.html"), recursive=True):
               os.remove(html_asset)
-
           for adir in sorted(glob.glob(os.path.join(src_root, "android_*"))):
               if not os.path.isdir(adir):
                   continue
@@ -207,26 +202,11 @@ jobs:
               sgt = open(sgf, "r", encoding="utf-8").read() if os.path.exists(sgf) else ""
               if "pluginManagement" not in sgt or "google()" not in sgt or "include" not in sgt:
                   pname = os.path.basename(adir)
-                  sgt_clean = (
-                      "pluginManagement {\n"
-                      "    repositories {\n"
-                      "        google()\n"
-                      "        mavenCentral()\n"
-                      "        gradlePluginPortal()\n"
-                      "    }\n"
-                      "}\n"
-                      "dependencyResolutionManagement {\n"
-                      "    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n"
-                      "    repositories {\n"
-                      "        google()\n"
-                      "        mavenCentral()\n"
-                      "    }\n"
-                      "}\n"
-                      f"rootProject.name = '{pname}'\n"
-                      "include ':app'\n"
+                  open(sgf, "w", encoding="utf-8").write(
+                      "pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }\n}\n"
+                      "dependencyResolutionManagement {\n    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n    repositories {\n        google()\n        mavenCentral()\n    }\n}\n"
+                      f"rootProject.name = '{pname}'\ninclude ':app'\n"
                   )
-                  open(sgf, "w", encoding="utf-8").write(sgt_clean)
-
           for jf in glob.glob(os.path.join(src_root, "**/EnterpriseCloud.java"), recursive=True):
               txt = open(jf, "r", encoding="utf-8").read()
               changed_j = False
@@ -276,3 +256,233 @@ jobs:
           main_7_targets = [
               ("android_client_mail_studio", "Mail_Studio.apk"),
               ("android_simple_mail_studio", "Simple_Mail_Studio.apk"),
+              ("android_ruby_simple_clean", "Ruby_Simple_Clean.apk"),
+              ("android_client_baba_mail", "Baba_Mail.apk"),
+              ("android_client_ruby_mail", "Ruby_Mail.apk"),
+              ("android_client_emerald_mail", "Emerald_Mail.apk"),
+              ("android_ultra_admin_panel", "Asad_Admin.apk"),
+              ("android_dpadmin_pro", "Admin_Pro.apk"),
+              ("android_100_plus_studio", "100_Plus_Features_Studio.apk"),
+              ("android_asad_mail_api_vault", "API_Vault.apk"),
+              ("android_builtin_application", "Built_In_Application.apk"),
+          ]
+
+          extra_suite_targets = [
+              ("android_personal_mail_studio", "Mail_Studio_Personal.apk"),
+              ("android_personal_simple_mail_studio", "Simple_Mail_Studio_Personal.apk"),
+              ("android_personal_baba_mail", "Baba_Mail_Personal.apk"),
+              ("android_personal_ruby_original", "Ruby_Mail_Personal.apk"),
+              ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk"),
+              ("android_personal_100_plus_studio", "100_Plus_Features_Studio_Personal.apk"),
+          ]
+
+          def build_apk(folder, dest_path):
+              pdir = os.path.join(src_root, folder)
+              if not os.path.exists(os.path.join(pdir, "app", "build.gradle")):
+                  return
+              print("Building:", os.path.basename(dest_path))
+              r = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=pdir, capture_output=True, text=True)
+              if r.returncode != 0:
+                  print(r.stdout[-3000:], r.stderr[-3000:])
+                  raise RuntimeError(f"Build failed for {folder}")
+              apks = sorted(glob.glob(os.path.join(pdir, "app/build/outputs/apk/**/*.apk"), recursive=True))
+              shutil.copy2(apks[0], dest_path)
+
+          for folder, out_name in main_7_targets:
+              build_apk(folder, os.path.join(out_main, out_name))
+          for folder, out_name in extra_suite_targets:
+              build_apk(folder, os.path.join(extra_stage, out_name))
+
+          suite_zip = os.path.join(out_main, "All_In_One_Suite_APKs_V1.zip")
+          pers_zip = os.path.join(out_main, "Personal_All_APKs_V1.zip")
+          with zipfile.ZipFile(suite_zip, "w", zipfile.ZIP_DEFLATED) as sz:
+              for f in sorted(glob.glob(os.path.join(extra_stage, "*.apk"))):
+                  sz.write(f, os.path.basename(f))
+          shutil.copy2(suite_zip, pers_zip)
+
+          versioned_data_zip = os.path.join(out_main, chosen_bundle_name)
+          if os.path.abspath(versioned_data_zip) != os.path.abspath(full_data_zip):
+              shutil.copy2(full_data_zip, versioned_data_zip)
+
+          ver_match = re.search(r"(-v[0-9]+)", chosen_bundle_name)
+          ver_suffix = ver_match.group(1) if ver_match else "-v30"
+          yml_release_copy = os.path.join(out_main, f"build_mail_studio{ver_suffix}.yml")
+          if os.path.exists(".github/workflows/build_mail_studio.yml"):
+              shutil.copy2(".github/workflows/build_mail_studio.yml", yml_release_copy)
+
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPO"]
+          to_upload = sorted(glob.glob(os.path.join(out_main, "*.apk"))) + [pers_zip, suite_zip, versioned_data_zip, full_data_zip]
+          if os.path.exists(yml_release_copy):
+              to_upload.append(yml_release_copy)
+          seen_up = set()
+          for fpath in to_upload:
+              bn = os.path.basename(fpath)
+              if bn in seen_up or not os.path.exists(fpath):
+                  continue
+              seen_up.add(bn)
+              for attempt in range(1, 4):
+                  up = subprocess.run(["gh", "release", "upload", tag, fpath, "--clobber", "--repo", repo], capture_output=True, text=True)
+                  if up.returncode == 0:
+                      break
+                  time.sleep(3 * attempt)
+              else:
+                  raise RuntimeError(f"Failed to upload {fpath}")
+
+          try:
+              shutil.rmtree(work_root, ignore_errors=True)
+              shutil.rmtree(extra_stage, ignore_errors=True)
+              shutil.copy2(versioned_data_zip, chosen_bundle_name)
+              shutil.rmtree(out_main, ignore_errors=True)
+              keep_set = {".git", ".github", chosen_bundle_name, "README.md", "README.txt"}
+              for item in os.listdir("."):
+                  if item not in keep_set:
+                      subprocess.run(["git", "rm", "-rf", "--ignore-unmatch", item], check=False)
+                      if os.path.isdir(item): shutil.rmtree(item, ignore_errors=True)
+                      elif os.path.exists(item): os.remove(item)
+              subprocess.run(["git", "add", chosen_bundle_name, ".github"], check=False)
+              if subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip():
+                  subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+                  subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
+                  subprocess.run(["git", "commit", "-m", f"chore: clean root keeping {chosen_bundle_name} [skip ci]"], check=True)
+                  branch = os.environ.get("DEF_BRANCH") or "main"
+                  subprocess.run(["git", "pull", "--rebase", "origin", branch], check=False)
+                  subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], check=False)
+          except Exception as clean_err:
+              print("Repo clean note:", clean_err)
+
+          subprocess.run(["gh", "release", "edit", tag, "--draft=false", "--latest", "--repo", repo], check=False)
+          EOF
+
+  build-windows-exes-zip:
+    needs: [prepare-clean-release]
+    runs-on: windows-latest
+    env:
+      AUTO_CLOUD_URL: ${{ needs.prepare-clean-release.outputs.auto_cloud_url }}
+      RELEASE_TAG: ${{ needs.prepare-clean-release.outputs.release_tag }}
+      RUN_NO: ${{ github.run_number }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build All Windows PC EXEs Into Windows_All_EXEs_V1.zip & Upload Direct to Release
+        shell: python
+        run: |
+          import os, re, sys, time, glob, shutil, zipfile, subprocess
+          from concurrent.futures import ThreadPoolExecutor, as_completed
+
+          subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
+
+          work_root = os.path.abspath("_w_build")
+          stage_exes = os.path.abspath("_stage_exes")
+          out_win = os.path.abspath("out_win_zip")
+          os.makedirs(work_root, exist_ok=True)
+          os.makedirs(stage_exes, exist_ok=True)
+          os.makedirs(out_win, exist_ok=True)
+
+          def extract_best_bundle():
+              zips = [z for z in glob.glob("*.zip") if os.path.isfile(z)]
+              def rank(zp):
+                  epoch = 1
+                  try:
+                      with zipfile.ZipFile(zp) as zf:
+                          if not any("pc_client_mail_studio" in n for n in zf.namelist()):
+                              return (-1, 0)
+                          if "FINAL_RELEASE_MARKER.txt" in zf.namelist():
+                              raw = zf.read("FINAL_RELEASE_MARKER.txt").decode("utf-8", "ignore")
+                              m = re.search(r"FINAL_EPOCH=([0-9]+)", raw)
+                              if m: epoch = int(m.group(1))
+                  except Exception:
+                      return (-1, 0)
+                  return (epoch, os.path.getmtime(zp))
+              valid = [z for z in sorted(zips, key=rank, reverse=True) if rank(z)[0] >= 0]
+              if valid:
+                  with zipfile.ZipFile(valid[0]) as zf:
+                      zf.extractall(work_root)
+                  return True
+              return False
+
+          extracted = extract_best_bundle()
+          src_root = work_root if extracted else os.path.abspath(".")
+
+          auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
+          if auto_url.startswith("https://"):
+              for pyf in glob.glob(os.path.join(src_root, "**/enterprise_core.py"), recursive=True):
+                  txt = open(pyf, "r", encoding="utf-8").read()
+                  if "__PRE_PROVISIONED_AUTO_CLOUD__" in txt:
+                      open(pyf, "w", encoding="utf-8").write(txt.replace("__PRE_PROVISIONED_AUTO_CLOUD__", auto_url))
+
+          targets = [
+              ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio", True),
+              ("pc_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio", False),
+              ("pc_ruby_simple_clean", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Simple_Clean", False),
+              ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail", True),
+              ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
+              ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
+              ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin", True),
+              ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "Admin_Pro", True),
+              ("pc_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio", False),
+              ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault", True),
+              ("pc_builtin_application", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Built_In_Application", True),
+              ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal", True),
+              ("pc_personal_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio_Personal", False),
+              ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_Personal", True),
+              ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_Personal", True),
+              ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_Personal", True),
+              ("pc_personal_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio_Personal", False),
+          ]
+
+          def build_single_exe(item):
+              folder, entry_py, html_list, exe_name, is_req = item
+              fdir = os.path.join(src_root, folder)
+              if not os.path.exists(os.path.join(fdir, entry_py)):
+                  if is_req:
+                      raise RuntimeError(f"Missing PC folder: {folder}/{entry_py}")
+                  return None
+              cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name]
+              for h in html_list:
+                  if os.path.exists(os.path.join(fdir, h)):
+                      cmd += ["--add-data", f"{h};."]
+              if os.path.exists(os.path.join(fdir, "app_icon.ico")):
+                  cmd += ["--icon", "app_icon.ico"]
+              cmd.append(entry_py)
+              res = subprocess.run(cmd, cwd=fdir, capture_output=True, text=True)
+              if res.returncode != 0:
+                  print(res.stdout[-2500:], res.stderr[-2500:])
+                  raise RuntimeError(f"PyInstaller failed for {exe_name}")
+              shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(stage_exes, f"{exe_name}.exe"))
+
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              for fut in as_completed([pool.submit(build_single_exe, t) for t in targets]):
+                  fut.result()
+
+          win_zip = os.path.join(out_win, "Windows_All_EXEs_V1.zip")
+          with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
+              for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
+                  wz.write(ef, os.path.basename(ef))
+              for wfolder, wdest in [("Web_App_Studio_V1", "Web_App_Studio"), ("Web_100_Plus_Studio", "Web_100_Plus_Studio")]:
+                  wdir = os.path.join(src_root, wfolder)
+                  if os.path.isdir(wdir):
+                      for wr, _, wfiles in os.walk(wdir):
+                          for wf in sorted(wfiles):
+                              wfp = os.path.join(wr, wf)
+                              wz.write(wfp, os.path.join(wdest, os.path.relpath(wfp, wdir)))
+
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPO"]
+          for attempt in range(1, 4):
+              up = subprocess.run(["gh", "release", "upload", tag, win_zip, "--clobber", "--repo", repo], capture_output=True, text=True)
+              if up.returncode == 0:
+                  break
+              time.sleep(3 * attempt)
+          else:
+              raise RuntimeError("Failed to upload Windows_All_EXEs_V1.zip")
+          subprocess.run(["gh", "release", "edit", tag, "--draft=false", "--latest", "--repo", repo], check=False)
