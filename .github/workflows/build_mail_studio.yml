@@ -81,13 +81,13 @@ jobs:
           rel_payload = {
               "tag_name": tag_name,
               "target_commitish": branch,
-              "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no} (v34)",
+              "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no} (v36)",
               "body": (
-                  "### Mail Studio Suite V1.0 Verified Clean Release (v34)\n"
-                  "- **11 Main Android APKs**: `Mail_Studio.apk`, `Simple_Mail_Studio.apk`, `Ruby_Simple_Clean.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
+                  "### Mail Studio Suite V1.0 Verified Clean Release (v36)\n"
+                  "- **12 Main Android APKs**: `Ruby_Mail_All_In_One.apk`, `Mail_Studio.apk`, `Simple_Mail_Studio.apk`, `Ruby_Simple_Clean.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
                   "- **Personal No-Key Android APKs ZIP**: `Personal_All_APKs_V1.zip` & `All_In_One_Suite_APKs_V1.zip`\n"
-                  "- **All Windows PC EXEs & Web Apps ZIP**: `Windows_All_EXEs_V1.zip`\n"
-                  "- **Versioned Source Bundle & Workflow Backup**: `SOURCE_BUNDLE_V1-v34.zip` & `build_mail_studio-v34.yml`"
+                  "- **All Windows PC EXEs & Web Apps ZIP**: `Windows_All_EXEs_V1.zip` (includes `Ruby_Mail_All_In_One.exe`)\n"
+                  "- **Versioned Source Bundle & Workflow Backup**: `SOURCE_BUNDLE_V1-v36.zip` & `build_mail_studio-v36.yml`"
               ),
               "draft": False,
               "prerelease": False,
@@ -137,7 +137,7 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Build Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1-v34.zip & Upload Direct to Release
+      - name: Build Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1-v36.zip & Upload Direct to Release
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -154,7 +154,7 @@ jobs:
           os.makedirs(out_main, exist_ok=True)
           os.makedirs(extra_stage, exist_ok=True)
 
-          chosen_bundle_name = "SOURCE_BUNDLE_V1-v34.zip"
+          chosen_bundle_name = "SOURCE_BUNDLE_V1-v36.zip"
           def extract_best_bundle():
               global chosen_bundle_name
               zips = [z for z in glob.glob("*.zip") if os.path.isfile(z)]
@@ -175,9 +175,9 @@ jobs:
               if valid:
                   bname = os.path.basename(valid[0])
                   bname_clean = re.sub(r"\s*\(\d+\)(?=\.zip$)", "", bname)
-                  chosen_bundle_name = bname_clean if ("-v" in bname_clean or "V1" in bname_clean) else "SOURCE_BUNDLE_V1-v34.zip"
+                  chosen_bundle_name = bname_clean if ("-v" in bname_clean or "V1" in bname_clean) else "SOURCE_BUNDLE_V1-v36.zip"
                   if chosen_bundle_name == "SOURCE_BUNDLE_V1.zip":
-                      chosen_bundle_name = "SOURCE_BUNDLE_V1-v34.zip"
+                      chosen_bundle_name = "SOURCE_BUNDLE_V1-v36.zip"
                   with zipfile.ZipFile(valid[0]) as zf:
                       zf.extractall(work_root)
                   print("Extracted bundle:", valid[0], "-> Release Bundle Name:", chosen_bundle_name)
@@ -240,6 +240,7 @@ jobs:
               ("android_client_mail_studio", "Mail_Studio.apk"),
               ("android_simple_mail_studio", "Simple_Mail_Studio.apk"),
               ("android_ruby_simple_clean", "Ruby_Simple_Clean.apk"),
+              ("android_ruby_mail_classic", "Ruby_Mail_All_In_One.apk"),
               ("android_client_baba_mail", "Baba_Mail.apk"),
               ("android_client_ruby_mail", "Ruby_Mail.apk"),
               ("android_client_emerald_mail", "Emerald_Mail.apk"),
@@ -255,6 +256,7 @@ jobs:
               ("android_personal_simple_mail_studio", "Simple_Mail_Studio_Personal.apk"),
               ("android_personal_baba_mail", "Baba_Mail_Personal.apk"),
               ("android_personal_ruby_original", "Ruby_Mail_Personal.apk"),
+              ("android_ruby_mail_classic", "Ruby_Mail_All_In_One.apk"),
               ("android_personal_emerald_mail", "Emerald_Mail_Personal.apk"),
               ("android_personal_100_plus_studio", "100_Plus_Features_Studio_Personal.apk"),
           ]
@@ -274,7 +276,11 @@ jobs:
           for folder, out_name in main_7_targets:
               build_apk(folder, os.path.join(out_main, out_name))
           for folder, out_name in extra_suite_targets:
-              build_apk(folder, os.path.join(extra_stage, out_name))
+              already_built = os.path.join(out_main, out_name)
+              if os.path.exists(already_built):
+                  shutil.copy2(already_built, os.path.join(extra_stage, out_name))
+              else:
+                  build_apk(folder, os.path.join(extra_stage, out_name))
 
           suite_zip = os.path.join(out_main, "All_In_One_Suite_APKs_V1.zip")
           pers_zip = os.path.join(out_main, "Personal_All_APKs_V1.zip")
@@ -288,7 +294,7 @@ jobs:
               shutil.copy2(full_data_zip, versioned_data_zip)
 
           ver_match = re.search(r"(-v[0-9]+)", chosen_bundle_name)
-          ver_suffix = ver_match.group(1) if ver_match else "-v34"
+          ver_suffix = ver_match.group(1) if ver_match else "-v36"
           yml_release_copy = os.path.join(out_main, f"build_mail_studio{ver_suffix}.yml")
           if os.path.exists(".github/workflows/build_mail_studio.yml"):
               shutil.copy2(".github/workflows/build_mail_studio.yml", yml_release_copy)
@@ -362,7 +368,7 @@ jobs:
           import os, re, sys, time, glob, shutil, zipfile, subprocess
           from concurrent.futures import ThreadPoolExecutor, as_completed
 
-          subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
+          subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "urllib3", "pywebview", "pyinstaller"], check=True)
 
           work_root = os.path.abspath("_w_build")
           stage_exes = os.path.abspath("_stage_exes")
@@ -407,6 +413,7 @@ jobs:
               ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio", True),
               ("pc_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio", False),
               ("pc_ruby_simple_clean", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Simple_Clean", False),
+              ("pc_ruby_mail_classic", "ruby_mail_app.py", ["index.html"], "Ruby_Mail_All_In_One", True),
               ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail", True),
               ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
               ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
@@ -451,11 +458,14 @@ jobs:
           with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
               for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
                   wz.write(ef, os.path.basename(ef))
-              for wfolder, wdest in [("Web_App_Studio_V1", "Web_App_Studio"), ("Web_100_Plus_Studio", "Web_100_Plus_Studio")]:
+              for wfolder, wdest in [("Web_App_Studio_V1", "Web_App_Studio"), ("Web_100_Plus_Studio", "Web_100_Plus_Studio"), ("pc_ruby_mail_classic", "Ruby_Mail_All_In_One_Web")]:
                   wdir = os.path.join(src_root, wfolder)
                   if os.path.isdir(wdir):
-                      for wr, _, wfiles in os.walk(wdir):
+                      for wr, dnames, wfiles in os.walk(wdir):
+                          dnames[:] = [d for d in dnames if d not in ("build", "dist", "__pycache__")]
                           for wf in sorted(wfiles):
+                              if wf.endswith(".spec"):
+                                  continue
                               wfp = os.path.join(wr, wf)
                               wz.write(wfp, os.path.join(wdest, os.path.relpath(wfp, wdir)))
 
