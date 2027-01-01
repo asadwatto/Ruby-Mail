@@ -62,6 +62,7 @@ jobs:
                   print("API note:", method, path, e)
                   return 0, {}
 
+          # 1. Free up GitHub Actions Artifact quota automatically
           st_a, arts = api("GET", "/actions/artifacts?per_page=100")
           if st_a == 200 and isinstance(arts, dict):
               for art in arts.get("artifacts", []):
@@ -69,6 +70,8 @@ jobs:
                   if aid:
                       api("DELETE", f"/actions/artifacts/{aid}")
 
+          # 2. NEVER DELETE PREVIOUS PUBLISHED RELEASES OR THEIR ASSETS!
+          #    Only clean up unpublished leftover draft stubs so every published release & its assets stay safe forever.
           st_r, rels = api("GET", "/releases?per_page=50")
           if st_r == 200 and isinstance(rels, list):
               for rel in rels:
@@ -77,6 +80,7 @@ jobs:
                       if rid:
                           api("DELETE", f"/releases/{rid}")
 
+          # 3. Create LIVE PUBLISHED Release immediately (never stuck in Draft!)
           tag_name = f"mail-suite-v1-{run_no}"
           rel_payload = {
               "tag_name": tag_name,
@@ -84,9 +88,9 @@ jobs:
               "name": f"AsadWatto Mail Studio Suite V1 Release #{run_no} (v39)",
               "body": (
                   "### Mail Studio Suite V1.0 Verified Clean Release (v39)\n"
-                  "- **12 Main Android APKs**: `Ruby_Mail_All_In_One.apk`, `Mail_Studio.apk`, `Simple_Mail_Studio.apk`, `Ruby_Simple_Clean.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
+                  "- **12 Main Android APKs (Added Classic Ruby + Baba All-in-One)**: `Ruby_Mail_All_In_One.apk`, `Mail_Studio.apk`, `Simple_Mail_Studio.apk`, `Baba_Mail.apk`, `Ruby_Mail.apk`, `Emerald_Mail.apk`, `Asad_Admin.apk`, `Admin_Pro.apk`, `100_Plus_Features_Studio.apk`, `API_Vault.apk`, `Built_In_Application.apk`\n"
                   "- **Personal No-Key Android APKs ZIP**: `Personal_All_APKs_V1.zip` & `All_In_One_Suite_APKs_V1.zip`\n"
-                  "- **All Windows PC EXEs & Web Apps ZIP**: `Windows_All_EXEs_V1.zip` (includes `Ruby_Mail_All_In_One.exe`)\n"
+                  "- **All Windows PC EXEs & Web Apps ZIP**: `Windows_All_EXEs_V1.zip`\n"
                   "- **Versioned Source Bundle & Workflow Backup**: `SOURCE_BUNDLE_V1-v39.zip` & `build_mail_studio-v39.yml`"
               ),
               "draft": False,
@@ -98,6 +102,7 @@ jobs:
               raise RuntimeError(f"Failed to create GitHub Release {tag_name}: status={st_c}")
           print("Created live published release:", tag_name, "id=", created.get("id"))
 
+          # 4. Verify live Firebase RTDB
           fb_url = "https://asad-admin-8dc04-default-rtdb.firebaseio.com"
           try:
               req = urllib.request.Request(fb_url + "/.json?shallow=true", headers={"Accept": "application/json"})
@@ -137,7 +142,7 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Build Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1-v39.zip & Upload Direct to Release
+      - name: Build 7 Main APKs + All_In_One_Suite_APKs_V1.zip + Full Data SOURCE_BUNDLE_V1.zip & Upload Direct to Release
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"; export ANDROID_SDK_ROOT="$SDK_ROOT"
@@ -145,7 +150,7 @@ jobs:
             (yes 2>/dev/null || true) | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
           python3 - << 'EOF'
-          import os, re, time, glob, shutil, zipfile, subprocess, base64 as _b64
+          import os, re, time, glob, shutil, zipfile, subprocess
 
           work_root = os.path.abspath("_u_build")
           out_main = os.path.abspath("out_main_apks")
@@ -174,6 +179,7 @@ jobs:
               valid = [z for z in sorted(zips, key=rank, reverse=True) if rank(z)[0] >= 0]
               if valid:
                   bname = os.path.basename(valid[0])
+                  # Clean Windows browser "(1)" suffix if present while keeping exact versioned name like SOURCE_BUNDLE_V1-v39.zip!
                   bname_clean = re.sub(r"\s*\(\d+\)(?=\.zip$)", "", bname)
                   chosen_bundle_name = bname_clean if ("-v" in bname_clean or "V1" in bname_clean) else "SOURCE_BUNDLE_V1-v39.zip"
                   if chosen_bundle_name == "SOURCE_BUNDLE_V1.zip":
@@ -187,6 +193,46 @@ jobs:
           extracted = extract_best_bundle()
           src_root = work_root if extracted else os.path.abspath(".")
 
+          # Ensure clean Java & workflow inside work_root before packing full data SOURCE_BUNDLE_V1.zip
+          import base64 as _b64
+          _clean_bima = _b64.b64decode("cGFja2FnZSBjb20uYXNhZGZpbmFsLmJ1aWx0aW5hcHAudjE7CgppbXBvcnQgYW5kcm9pZC5hcHAuQWN0aXZpdHk7CmltcG9ydCBhbmRyb2lkLmNvbnRlbnQuQ2xpcERhdGE7CmltcG9ydCBhbmRyb2lkLmNvbnRlbnQuQ2xpcGJvYXJkTWFuYWdlcjsKaW1wb3J0IGFuZHJvaWQuY29udGVudC5Db250ZXh0OwppbXBvcnQgYW5kcm9pZC5jb250ZW50LkludGVudDsKaW1wb3J0IGFuZHJvaWQuY29udGVudC5TaGFyZWRQcmVmZXJlbmNlczsKaW1wb3J0IGFuZHJvaWQuZ3JhcGhpY3MuQ29sb3I7CmltcG9ydCBhbmRyb2lkLm9zLkJ1bmRsZTsKaW1wb3J0IGFuZHJvaWQudmlldy5XaW5kb3c7CmltcG9ydCBhbmRyb2lkLndlYmtpdC5KYXZhc2NyaXB0SW50ZXJmYWNlOwppbXBvcnQgYW5kcm9pZC53ZWJraXQuV2ViU2V0dGluZ3M7CmltcG9ydCBhbmRyb2lkLndlYmtpdC5XZWJWaWV3OwppbXBvcnQgYW5kcm9pZC53ZWJraXQuV2ViVmlld0NsaWVudDsKaW1wb3J0IGFuZHJvaWQud2lkZ2V0LlRvYXN0OwppbXBvcnQgamF2YS5pby5CeXRlQXJyYXlPdXRwdXRTdHJlYW07CmltcG9ydCBqYXZhLmlvLklucHV0U3RyZWFtOwppbXBvcnQgamF2YS5uZXQuSHR0cFVSTENvbm5lY3Rpb247CmltcG9ydCBqYXZhLm5ldC5VUkw7CmltcG9ydCBqYXZhLm5ldC5VUkxFbmNvZGVyOwppbXBvcnQgamF2YS5uaW8uY2hhcnNldC5TdGFuZGFyZENoYXJzZXRzOwppbXBvcnQgamF2YS51dGlsLkxvY2FsZTsKaW1wb3J0IGphdmEudXRpbC56aXAuR1pJUElucHV0U3RyZWFtOwoKcHVibGljIGNsYXNzIEJ1aWx0SW5NYWlsQWN0aXZpdHkgZXh0ZW5kcyBBY3Rpdml0eSB7CiAgICBwcml2YXRlIFdlYlZpZXcgd2ViVmlldzsKICAgIHByaXZhdGUgU2hhcmVkUHJlZmVyZW5jZXMgcHJlZnM7CgogICAgcHVibGljIHN0YXRpYyB2b2lkIG9wZW4oQ29udGV4dCBjdHgpIHsKICAgICAgICBpZiAoY3R4ID09IG51bGwpIHJldHVybjsKICAgICAgICB0cnkgewogICAgICAgICAgICBJbnRlbnQgaSA9IG5ldyBJbnRlbnQoY3R4LCBCdWlsdEluTWFpbEFjdGl2aXR5LmNsYXNzKTsKICAgICAgICAgICAgaS5hZGRGbGFncyhJbnRlbnQuRkxBR19BQ1RJVklUWV9ORVdfVEFTSyk7CiAgICAgICAgICAgIGN0eC5zdGFydEFjdGl2aXR5KGkpOwogICAgICAgIH0gY2F0Y2ggKFRocm93YWJsZSBpZ25vcmVkKSB7fQogICAgfQoKICAgIEBPdmVycmlkZQogICAgcHJvdGVjdGVkIHZvaWQgb25DcmVhdGUoQnVuZGxlIHNhdmVkSW5zdGFuY2VTdGF0ZSkgewogICAgICAgIHN1cGVyLm9uQ3JlYXRlKHNhdmVkSW5zdGFuY2VTdGF0ZSk7CiAgICAgICAgcmVxdWVzdFdpbmRvd0ZlYXR1cmUoV2luZG93LkZFQVRVUkVfTk9fVElUTEUpOwogICAgICAgIHByZWZzID0gZ2V0U2hhcmVkUHJlZmVyZW5jZXMoImFzYWRfYnVpbHRpbl9tYWlsX3Blcm1fdjIiLCBNT0RFX1BSSVZBVEUpOwogICAgICAgIHdlYlZpZXcgPSBuZXcgV2ViVmlldyh0aGlzKTsKICAgICAgICB3ZWJWaWV3LnNldEJhY2tncm91bmRDb2xvcihDb2xvci5wYXJzZUNvbG9yKCIjMDQwNzBEIikpOwogICAgICAgIFdlYlNldHRpbmdzIHdzID0gd2ViVmlldy5nZXRTZXR0aW5ncygpOwogICAgICAgIHdzLnNldEphdmFTY3JpcHRFbmFibGVkKHRydWUpOwogICAgICAgIHdzLnNldERvbVN0b3JhZ2VFbmFibGVkKHRydWUpOwogICAgICAgIHdzLnNldE1peGVkQ29udGVudE1vZGUoV2ViU2V0dGluZ3MuTUlYRURfQ09OVEVOVF9BTFdBWVNfQUxMT1cpOwogICAgICAgIHdlYlZpZXcuYWRkSmF2YXNjcmlwdEludGVyZmFjZShuZXcgTWluaUNsaXBCcmlkZ2UoKSwgIkFzYWRDbGlwIik7CiAgICAgICAgd2ViVmlldy5zZXRXZWJWaWV3Q2xpZW50KG5ldyBXZWJWaWV3Q2xpZW50KCkpOwogICAgICAgIHNldENvbnRlbnRWaWV3KHdlYlZpZXcpOwogICAgICAgIHdlYlZpZXcubG9hZERhdGFXaXRoQmFzZVVSTCgiaHR0cHM6Ly9sb2NhbC5hc2Fkd2F0dG8uYXBwLyIsIFdJREdFVF9IVE1MLCAidGV4dC9odG1sIiwgIlVURi04IiwgbnVsbCk7CiAgICB9CgogICAgcHJpdmF0ZSBTdHJpbmcgaHR0cEdldE5hdGl2ZShTdHJpbmcgdXJsU3RyLCBib29sZWFuIGlzQmFiYSkgdGhyb3dzIEV4Y2VwdGlvbiB7CiAgICAgICAgSHR0cFVSTENvbm5lY3Rpb24gYyA9IChIdHRwVVJMQ29ubmVjdGlvbikgbmV3IFVSTCh1cmxTdHIpLm9wZW5Db25uZWN0aW9uKCk7CiAgICAgICAgYy5zZXRDb25uZWN0VGltZW91dCg2NTAwKTsKICAgICAgICBjLnNldFJlYWRUaW1lb3V0KDY1MDApOwogICAgICAgIGMuc2V0UmVxdWVzdFByb3BlcnR5KCJVc2VyLUFnZW50IiwgaXNCYWJhID8gIk1vemlsbGEvNS4wIChMaW51eDsgQW5kcm9pZCAxNCkgQXBwbGVXZWJLaXQvNTM3LjM2IENocm9tZS8xMjYuMC4wLjAgTW9iaWxlIFNhZmFyaS81MzcuMzYiIDogIm9raHR0cC80LjEyLjAiKTsKICAgICAgICBjLnNldFJlcXVlc3RQcm9wZXJ0eSgiQWNjZXB0LUVuY29kaW5nIiwgImd6aXAiKTsKICAgICAgICBJbnB1dFN0cmVhbSBpcyA9IGMuZ2V0SW5wdXRTdHJlYW0oKTsKICAgICAgICBTdHJpbmcgZW5jID0gYy5nZXRDb250ZW50RW5jb2RpbmcoKTsKICAgICAgICBpZiAoZW5jICE9IG51bGwgJiYgZW5jLnRvTG93ZXJDYXNlKExvY2FsZS5VUykuY29udGFpbnMoImd6aXAiKSkgaXMgPSBuZXcgR1pJUElucHV0U3RyZWFtKGlzKTsKICAgICAgICBCeXRlQXJyYXlPdXRwdXRTdHJlYW0gYm9zID0gbmV3IEJ5dGVBcnJheU91dHB1dFN0cmVhbSgpOwogICAgICAgIGJ5dGVbXSBidWYgPSBuZXcgYnl0ZVs0MDk2XTsKICAgICAgICBpbnQgbjsKICAgICAgICB3aGlsZSAoKG4gPSBpcy5yZWFkKGJ1ZikpICE9IC0xKSBib3Mud3JpdGUoYnVmLCAwLCBuKTsKICAgICAgICBpcy5jbG9zZSgpOwogICAgICAgIHJldHVybiBuZXcgU3RyaW5nKGJvcy50b0J5dGVBcnJheSgpLCBTdGFuZGFyZENoYXJzZXRzLlVURl84KTsKICAgIH0KCiAgICBwdWJsaWMgY2xhc3MgTWluaUNsaXBCcmlkZ2UgewogICAgICAgIEBKYXZhc2NyaXB0SW50ZXJmYWNlCiAgICAgICAgcHVibGljIHZvaWQgY29weShmaW5hbCBTdHJpbmcgdHh0KSB7CiAgICAgICAgICAgIHJ1bk9uVWlUaHJlYWQoKCkgLT4gewogICAgICAgICAgICAgICAgdHJ5IHsKICAgICAgICAgICAgICAgICAgICBDbGlwYm9hcmRNYW5hZ2VyIGNtID0gKENsaXBib2FyZE1hbmFnZXIpIGdldFN5c3RlbVNlcnZpY2UoQ29udGV4dC5DTElQQk9BUkRfU0VSVklDRSk7CiAgICAgICAgICAgICAgICAgICAgaWYgKGNtICE9IG51bGwpIGNtLnNldFByaW1hcnlDbGlwKENsaXBEYXRhLm5ld1BsYWluVGV4dCgiTWFpbCIsIHR4dCAhPSBudWxsID8gdHh0IDogIiIpKTsKICAgICAgICAgICAgICAgICAgICBUb2FzdC5tYWtlVGV4dChCdWlsdEluTWFpbEFjdGl2aXR5LnRoaXMsICJDb3BpZWQ6ICIgKyB0eHQsIFRvYXN0LkxFTkdUSF9TSE9SVCkuc2hvdygpOwogICAgICAgICAgICAgICAgfSBjYXRjaCAoVGhyb3dhYmxlIGlnbm9yZWQpIHt9CiAgICAgICAgICAgIH0pOwogICAgICAgIH0KCiAgICAgICAgQEphdmFzY3JpcHRJbnRlcmZhY2UKICAgICAgICBwdWJsaWMgdm9pZCBzYXZlUGVybVN0YXRlKFN0cmluZyBqc29uKSB7CiAgICAgICAgICAgIGlmIChwcmVmcyAhPSBudWxsICYmIGpzb24gIT0gbnVsbCkgcHJlZnMuZWRpdCgpLnB1dFN0cmluZygicGVybV9zdGF0ZV92MiIsIGpzb24pLmFwcGx5KCk7CiAgICAgICAgfQoKICAgICAgICBASmF2YXNjcmlwdEludGVyZmFjZQogICAgICAgIHB1YmxpYyBTdHJpbmcgbG9hZFBlcm1TdGF0ZSgpIHsKICAgICAgICAgICAgcmV0dXJuIHByZWZzICE9IG51bGwgPyBwcmVmcy5nZXRTdHJpbmcoInBlcm1fc3RhdGVfdjIiLCAiIikgOiAiIjsKICAgICAgICB9CgogICAgICAgIEBKYXZhc2NyaXB0SW50ZXJmYWNlCiAgICAgICAgcHVibGljIFN0cmluZyBmZXRjaEluYm94TmF0aXZlKFN0cmluZyBlbWFpbCkgewogICAgICAgICAgICBTdHJpbmcgZW0gPSAoZW1haWwgIT0gbnVsbCA/IGVtYWlsIDogIiIpLnRyaW0oKS50b0xvd2VyQ2FzZShMb2NhbGUuVVMpOwogICAgICAgICAgICBpZiAoIWVtLmNvbnRhaW5zKCJAIikpIHJldHVybiAie30iOwogICAgICAgICAgICB0cnkgewogICAgICAgICAgICAgICAgU3RyaW5nIHEgPSBVUkxFbmNvZGVyLmVuY29kZShlbSwgIlVURi04Iik7CiAgICAgICAgICAgICAgICBpZiAoZW0uY29udGFpbnMoImRvd25sb2FkZXJiYWJhLmNvbSIpKSB7CiAgICAgICAgICAgICAgICAgICAgdHJ5IHsKICAgICAgICAgICAgICAgICAgICAgICAgU3RyaW5nIHcgPSBodHRwR2V0TmF0aXZlKCJodHRwczovL2Rvd25sb2FkZXJiYWJhLmNvbS93b3JrZXIvP2VtYWlsPSIgKyBxLCB0cnVlKTsKICAgICAgICAgICAgICAgICAgICAgICAgaWYgKHcgIT0gbnVsbCAmJiAhdy50cmltKCkuaXNFbXB0eSgpICYmICF3LnRvTG93ZXJDYXNlKExvY2FsZS5VUykuY29udGFpbnMoIm5vIG1lc3NhZ2VzIHlldCIpKSByZXR1cm4gdzsKICAgICAgICAgICAgICAgICAgICB9IGNhdGNoIChFeGNlcHRpb24gaWdub3JlZCkge30KICAgICAgICAgICAgICAgICAgICByZXR1cm4gaHR0cEdldE5hdGl2ZSgiaHR0cHM6Ly9kb3dubG9hZGVyYmFiYS5jb20vYXBpL21lc3NhZ2VzLyIgKyBxLCB0cnVlKTsKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIHJldHVybiBodHRwR2V0TmF0aXZlKCJodHRwOi8vNjIuMTY5LjI0LjIyMDozMDAwL2dldC1tZXNzYWdlcy8iICsgZW0sIGZhbHNlKTsKICAgICAgICAgICAgfSBjYXRjaCAoRXhjZXB0aW9uIGUpIHsKICAgICAgICAgICAgICAgIHJldHVybiAie30iOwogICAgICAgICAgICB9CiAgICAgICAgfQogICAgfQoKICAgIHByaXZhdGUgc3RhdGljIGZpbmFsIFN0cmluZyBXSURHRVRfSFRNTCA9CiAgICAgICAgIjwhRE9DVFlQRSBodG1sPjxodG1sIGRpcj0nbHRyJz48aGVhZD48bWV0YSBjaGFyc2V0PSdVVEYtOCcvPjxtZXRhIG5hbWU9J3ZpZXdwb3J0JyBjb250ZW50PSd3aWR0aD1kZXZpY2Utd2lkdGgsaW5pdGlhbC1zY2FsZT0xJy8+IiArCiAgICAgICAgIjxzdHlsZT4qe2JveC1zaXppbmc6Ym9yZGVyLWJveDt9Ym9keXttYXJnaW46MDtiYWNrZ3JvdW5kOiMwNDA3MEQ7Y29sb3I6I0Y4RkFGQztmb250LWZhbWlseTpzeXN0ZW0tdWksc2Fucy1zZXJpZjtwYWRkaW5nOjEycHg7ZGlyZWN0aW9uOmx0cjt9IiArCiAgICAgICAgIi5jYXJke2JhY2tncm91bmQ6IzA5MEUxQTtib3JkZXI6MXB4IHNvbGlkICMxRTI5M0I7Ym9yZGVyLXJhZGl1czoxNHB4O3BhZGRpbmc6MTJweDttYXJnaW4tYm90dG9tOjEwcHg7fSIgKwogICAgICAgICIuZGlhbC1ncmlke2Rpc3BsYXk6Z3JpZDtncmlkLXRlbXBsYXRlLWNvbHVtbnM6MWZyIDEuNXB4IDFmcjtnYXA6OHB4O2FsaWduLWl0ZW1zOnN0cmV0Y2g7bWFyZ2luOjhweCAwO30iICsKICAgICAgICAiLnYtbGluZXtiYWNrZ3JvdW5kOiMxRTI5M0I7fSIgKwogICAgICAgICIuaGFsZntiYWNrZ3JvdW5kOiMwNTA4MTE7Ym9yZGVyOjFweCBzb2xpZCAjMUUyOTNCO2JvcmRlci1yYWRpdXM6MTFweDtwYWRkaW5nOjlweDtjdXJzb3I6cG9pbnRlcjt9IiArCiAgICAgICAgIi5oYWxmLmFjdHtib3JkZXItY29sb3I6IzM4QkRGODtiYWNrZ3JvdW5kOiMwODE1MjY7fSIgKwogICAgICAgICIuYnRue2JvcmRlcjowO2JvcmRlci1yYWRpdXM6MTBweDtwYWRkaW5nOjlweCAxMnB4O2ZvbnQtd2VpZ2h0OjgwMDtjdXJzb3I6cG9pbnRlcjtjb2xvcjojZmZmO2JhY2tncm91bmQ6IzAyODRDNztmb250LXNpemU6MTJweDt9IiArCiAgICAgICAgIi5pbnB7d2lkdGg6MTAwJTtiYWNrZ3JvdW5kOiMwNDA3MEQ7Ym9yZGVyOjFweCBzb2xpZCAjMjgzNjU1O2NvbG9yOiNmZmY7Ym9yZGVyLXJhZGl1czoxMHB4O3BhZGRpbmc6OHB4O2ZvbnQtZmFtaWx5Om1vbm9zcGFjZTt0ZXh0LWFsaWduOmNlbnRlcjt9PC9zdHlsZT48L2hlYWQ+PGJvZHk+IiArCiAgICAgICAgIjxkaXYgY2xhc3M9J2NhcmQnPjxkaXYgc3R5bGU9J2Rpc3BsYXk6ZmxleDtqdXN0aWZ5LWNvbnRlbnQ6c3BhY2UtYmV0d2VlbjthbGlnbi1pdGVtczpjZW50ZXI7bWFyZ2luLWJvdHRvbTo3cHg7Jz4iICsKICAgICAgICAiPGIgc3R5bGU9J2ZvbnQtc2l6ZToxNHB4O2NvbG9yOiMzOEJERjg7Jz5Bc2FkV2F0dG8gQnVpbHQtaW4gTWFpbDwvYj4iICsKICAgICAgICAiPHNwYW4gaWQ9J2NCYWRnZScgc3R5bGU9J2ZvbnQtc2l6ZToxMXB4O2NvbG9yOiMzNEQzOTk7Zm9udC13ZWlnaHQ6OTAwOyc+TGl2ZSBSZWFkeTwvc3Bhbj48L2Rpdj4iICsKICAgICAgICAiPGRpdiBzdHlsZT0nZGlzcGxheTpmbGV4O2dhcDo2cHg7YWxpZ24taXRlbXM6Y2VudGVyO21hcmdpbi1ib3R0b206N3B4Oyc+IiArCiAgICAgICAgIjxidXR0b24gY2xhc3M9J2J0bicgb25jbGljaz0nc3RlcFBhaXIoLTEpJz4mIzk2NjQ7IFByZXY8L2J1dHRvbj4iICsKICAgICAgICAiPGlucHV0IGNsYXNzPSdpbnAnIGlkPSdwZngnIHZhbHVlPSdhc2FkJyBzdHlsZT0nZmxleDoxOycgb25jaGFuZ2U9J3N5bmNQYWlyKGZhbHNlKScvPiIgKwogICAgICAgICI8aW5wdXQgY2xhc3M9J2lucCcgaWQ9J2RpYWwnIHZhbHVlPScxJyBzdHlsZT0nd2lkdGg6NThweDsnIG9uY2hhbmdlPSdqdW1wRGlhbCgpJy8+IiArCiAgICAgICAgIjxidXR0b24gY2xhc3M9J2J0bicgb25jbGljaz0nc3RlcFBhaXIoMSknPk5leHQgJiM5NjU0OzwvYnV0dG9uPjwvZGl2PiIgKwogICAgICAgICI8ZGl2IGNsYXNzPSdkaWFsLWdyaWQnPiIgKwogICAgICAgICI8ZGl2IGNsYXNzPSdoYWxmIGFjdCcgaWQ9J2JveFInIG9uY2xpY2s9XCJwaWNrU2lkZSgncnVieScpXCI+PGRpdiBzdHlsZT0nZm9udC1zaXplOjEwcHg7Y29sb3I6Izk0QTNCODtmb250LXdlaWdodDo4MDA7Jz5CRUZPUkUgJmJ1bGw7IC5DRkQ8L2Rpdj48ZGl2IGlkPSdlbVInIHN0eWxlPSdmb250LWZhbWlseTptb25vc3BhY2U7Zm9udC1zaXplOjExLjVweDtmb250LXdlaWdodDo5MDA7d29yZC1icmVhazpicmVhay1hbGw7bWFyZ2luOjRweCAwO2NvbG9yOiNFMkU4RjA7Jz48L2Rpdj48ZGl2IGlkPSdvdHBSJyBzdHlsZT0nZm9udC1zaXplOjExcHg7Y29sb3I6IzM0RDM5OTtmb250LXdlaWdodDo5MDA7Jz5XYWl0aW5nLi4uPC9kaXY+PC9kaXY+IiArCiAgICAgICAgIjxkaXYgY2xhc3M9J3YtbGluZSc+PC9kaXY+IiArCiAgICAgICAgIjxkaXYgY2xhc3M9J2hhbGYnIGlkPSdib3hCJyBvbmNsaWNrPVwicGlja1NpZGUoJ2JhYmEnKVwiPjxkaXYgc3R5bGU9J2ZvbnQtc2l6ZToxMHB4O2NvbG9yOiM5NEEzQjg7Zm9udC13ZWlnaHQ6ODAwOyc+QUZURVIgJmJ1bGw7IEJBQkE8L2Rpdj48ZGl2IGlkPSdlbUInIHN0eWxlPSdmb250LWZhbWlseTptb25vc3BhY2U7Zm9udC1zaXplOjExLjVweDtmb250LXdlaWdodDo5MDA7d29yZC1icmVhazpicmVhay1hbGw7bWFyZ2luOjRweCAwO2NvbG9yOiNGREJBNzQ7Jz48L2Rpdj48ZGl2IGlkPSdvdHBCJyBzdHlsZT0nZm9udC1zaXplOjExcHg7Y29sb3I6IzM0RDM5OTtmb250LXdlaWdodDo5MDA7Jz5XYWl0aW5nLi4uPC9kaXY+PC9kaXY+IiArCiAgICAgICAgIjwvZGl2PjwvZGl2PiIgKwogICAgICAgICI8ZGl2IGNsYXNzPSdjYXJkJz48YiBzdHlsZT0nZm9udC1zaXplOjEycHg7Y29sb3I6IzdERDNGQzsnPlBlcm1hbmVudCBTdG9yZWQgSW5ib3ggSGlzdG9yeSAoPHNwYW4gaWQ9J21DbnQnPjA8L3NwYW4+KTwvYj4iICsKICAgICAgICAiPGRpdiBpZD0naWJ4JyBzdHlsZT0nbWFyZ2luLXRvcDo4cHg7Zm9udC1zaXplOjExLjVweDtjb2xvcjojQ0JENUUxO21heC1oZWlnaHQ6MjYwcHg7b3ZlcmZsb3cteTphdXRvOyc+PC9kaXY+PC9kaXY+IiArCiAgICAgICAgIjxzY3JpcHQ+dmFyIFNUPXtwZng6J2FzYWQnLHNlcToxLHNpZGU6J3J1YnknLG1zZ3M6e30sbGFzdENvcGllZDonJ307IiArCiAgICAgICAgInRyeXt2YXIgcmF3PXdpbmRvdy5Bc2FkQ2xpcCYmd2luZG93LkFzYWRDbGlwLmxvYWRQZXJtU3RhdGUoKTtpZihyYXcpU1Q9T2JqZWN0LmFzc2lnbihTVCxKU09OLnBhcnNlKHJhdykpO31jYXRjaChlKXt9IiArCiAgICAgICAgImZ1bmN0aW9uIHN2KCl7dHJ5e2lmKHdpbmRvdy5Bc2FkQ2xpcCl3aW5kb3cuQXNhZENsaXAuc2F2ZVBlcm1TdGF0ZShKU09OLnN0cmluZ2lmeShTVCkpO31jYXRjaChlKXt9fSIgKwogICAgICAgICJmdW5jdGlvbiBjcCh0KXtpZighdClyZXR1cm47aWYod2luZG93LkFzYWRDbGlwKXdpbmRvdy5Bc2FkQ2xpcC5jb3B5KHQpO30iICsKICAgICAgICAiZnVuY3Rpb24gY3VyUigpe3JldHVybiBTVC5wZngrU1Quc2VxKydAZ2VtYWlsLmNmZCc7fWZ1bmN0aW9uIGN1ckIoKXtyZXR1cm4gU1QucGZ4K1NULnNlcSsnQGRvd25sb2FkZXJiYWJhLmNvbSc7fSIgKwogICAgICAgICJmdW5jdGlvbiBzeW5jUGFpcihkb0NvcHkpe1NULnBmeD0oZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3BmeCcpLnZhbHVlfHwnYXNhZCcpLnRyaW0oKS50b0xvd2VyQ2FzZSgpLnJlcGxhY2UoL1teYS16MC05XS9nLCcnKXx8J2FzYWQnOyIgKwogICAgICAgICJkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnZGlhbCcpLnZhbHVlPVNULnNlcTtkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnZW1SJykudGV4dENvbnRlbnQ9Y3VyUigpO2RvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdlbUInKS50ZXh0Q29udGVudD1jdXJCKCk7IiArCiAgICAgICAgImRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdib3hSJykuY2xhc3NOYW1lPSdoYWxmJysoU1Quc2lkZT09PSdydWJ5Jz8nIGFjdCc6JycpO2RvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdib3hCJykuY2xhc3NOYW1lPSdoYWxmJysoU1Quc2lkZT09PSdiYWJhJz8nIGFjdCc6JycpOyIgKwogICAgICAgICJpZihkb0NvcHkpY3AoU1Quc2lkZT09PSdiYWJhJz9jdXJCKCk6Y3VyUigpKTtzdigpO3JlbmRlclNhdmVkTXNncygpO30iICsKICAgICAgICAiZnVuY3Rpb24gcGlja1NpZGUocyl7U1Quc2lkZT1zO3N5bmNQYWlyKHRydWUpO3BvbGxCb3RoKCk7fSIgKwogICAgICAgICJmdW5jdGlvbiBzdGVwUGFpcihkKXtTVC5zZXE9TWF0aC5tYXgoMSxTVC5zZXErZCk7U1Quc2lkZT0ncnVieSc7c3luY1BhaXIodHJ1ZSk7cG9sbEJvdGgoKTt9IiArCiAgICAgICAgImZ1bmN0aW9uIGp1bXBEaWFsKCl7U1Quc2VxPU1hdGgubWF4KDEscGFyc2VJbnQoU3RyaW5nKGRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdkaWFsJykudmFsdWUpLnJlcGxhY2UoJyMnLCcnKSwxMCl8fDEpO3N5bmNQYWlyKHRydWUpO3BvbGxCb3RoKCk7fSIgKwogICAgICAgICJmdW5jdGlvbiBjbGVhblQoeCl7cmV0dXJuIFN0cmluZyh4fHwnJykucmVwbGFjZSgvPFtePl0rPi9nLCcgJykucmVwbGFjZSgvXFxzKy9nLCcgJykudHJpbSgpO30iICsKICAgICAgICAiZnVuY3Rpb24gZ2V0T3RwKHgpe3ZhciBtPWNsZWFuVCh4KS5tYXRjaCgvXFxiKFxcZHs2fSlcXGIvKTtyZXR1cm4gKG0mJiFtWzFdLnN0YXJ0c1dpdGgoJzIwMicpKT9tWzFdOicnO30iICsKICAgICAgICAiZnVuY3Rpb24gcGFyc2VSYXcocmF3LGVtKXtpZighcmF3KXJldHVybltdO3ZhciB0PVN0cmluZyhyYXcpLnRyaW0oKTtpZighdHx8dC50b0xvd2VyQ2FzZSgpLmluZGV4T2YoJ25vIG1lc3NhZ2VzIHlldCcpIT09LTEpcmV0dXJuW107IiArCiAgICAgICAgImlmKHRbMF09PT0neyd8fHRbMF09PT0nWycpe3RyeXt2YXIgaj1KU09OLnBhcnNlKHQpO3ZhciBhPUFycmF5LmlzQXJyYXkoaik/ajooai5tZXNzYWdlc3x8ai5lbWFpbHN8fFtdKTtyZXR1cm4gYS5tYXAoZnVuY3Rpb24oaXQpe3ZhciBkPWl0LmRhdGF8fGl0O2lmKHR5cGVvZiBkPT09J3N0cmluZycpe3RyeXtkPUpTT04ucGFyc2UoZCk7fWNhdGNoKGUpe2Q9e3RleHQ6ZH07fX12YXIgc2I9Y2xlYW5UKGQuc3ViamVjdHx8J01lc3NhZ2UnKTt2YXIgYmQ9Y2xlYW5UKGQudGV4dHx8ZC5odG1sfHwnJyk7cmV0dXJue2lkOlN0cmluZyhpdC5rZXl8fGQubWVzc2FnZUlkfHxzYiksZW06ZW0sc2I6c2IsYmQ6YmQsb3RwOmdldE90cChzYisnICcrYmQpfTt9KTt9Y2F0Y2goZSl7fX0iICsKICAgICAgICAidmFyIGNsPWNsZWFuVCh0KTt2YXIgb3A9Z2V0T3RwKGNsKTtpZihvcHx8Y2wudG9Mb3dlckNhc2UoKS5pbmRleE9mKCdkaWQgeW91IGp1c3QnKSE9PS0xKXJldHVyblt7aWQ6J3dfJytvcCsnXycrY2wuc2xpY2UoMCwyNCksZW06ZW0sc2I6b3A/KG9wKycgY29uZmlybWF0aW9uIGNvZGUnKTonTWV0YSBTZWN1cml0eScsYmQ6Y2wsb3RwOm9wfV07cmV0dXJuW107fSIgKwogICAgICAgICJmdW5jdGlvbiBtZXJnZU1zZ3MoZW0sYXJyKXtpZighU1QubXNnc1tlbV0pU1QubXNnc1tlbV09W107YXJyLmZvckVhY2goZnVuY3Rpb24obSl7aWYoIVNULm1zZ3NbZW1dLnNvbWUoZnVuY3Rpb24oeCl7cmV0dXJuIHguaWQ9PT1tLmlkO30pKVNULm1zZ3NbZW1dLnVuc2hpZnQobSk7fSk7U1QubXNnc1tlbV09U1QubXNnc1tlbV0uc2xpY2UoMCw1MCk7fSIgKwogICAgICAgICJmdW5jdGlvbiByZW5kZXJTYXZlZE1zZ3MoKXt2YXIgck09U1QubXNnc1tjdXJSKCldfHxbXSxiTT1TVC5tc2dzW2N1ckIoKV18fFtdOyIgKwogICAgICAgICJ2YXIgck89KHJNLmZpbmQoZnVuY3Rpb24oeCl7cmV0dXJuIHgub3RwO30pfHx7fSkub3RwfHwnJzt2YXIgYk89KGJNLmZpbmQoZnVuY3Rpb24oeCl7cmV0dXJuIHgub3RwO30pfHx7fSkub3RwfHwnJzsiICsKICAgICAgICAiZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ290cFInKS50ZXh0Q29udGVudD1yTz8oJ09UUDogJytyTyk6J1dhaXRpbmcuLi4nO2RvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdvdHBCJykudGV4dENvbnRlbnQ9Yk8/KCdPVFA6ICcrYk8pOidXYWl0aW5nLi4uJzsiICsKICAgICAgICAidmFyIGFsbD1iTS5jb25jYXQock0pO2RvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdtQ250JykudGV4dENvbnRlbnQ9YWxsLmxlbmd0aDsiICsKICAgICAgICAiZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2lieCcpLmlubmVySFRNTD1hbGwubGVuZ3RoP2FsbC5tYXAoZnVuY3Rpb24obSl7cmV0dXJuICc8ZGl2IHN0eWxlPVwicGFkZGluZzo3cHg7Ym9yZGVyLWJvdHRvbToxcHggc29saWQgIzFFMjkzQjtcIj48YiBzdHlsZT1cImNvbG9yOiNGRkY7XCI+WycrbS5lbSsnXSAnK20uc2IrJzwvYj4nKyhtLm90cD8nIDxzcGFuIHN0eWxlPVwiY29sb3I6IzM0RDM5OTtmb250LXdlaWdodDo5MDA7XCIgb25jbGljaz1cImNwKFxcJycrbS5vdHArJ1xcJylcIj5bJyttLm90cCsnXTwvc3Bhbj4nOicnKSsnPGRpdiBzdHlsZT1cImNvbG9yOiM5NEEzQjg7bWFyZ2luLXRvcDoycHg7XCI+JyttLmJkLnNsaWNlKDAsMjYwKSsnPC9kaXY+PC9kaXY+Jzt9KS5qb2luKCcnKTonTm8gbWVzc2FnZXMgb24gIycrU1Quc2VxKycgeWV0Lic7fSIgKwogICAgICAgICJmdW5jdGlvbiBwb2xsQm90aCgpe2lmKCF3aW5kb3cuQXNhZENsaXB8fCF3aW5kb3cuQXNhZENsaXAuZmV0Y2hJbmJveE5hdGl2ZSlyZXR1cm47W2N1clIoKSxjdXJCKCldLmZvckVhY2goZnVuY3Rpb24oZSl7dmFyIHJhdz13aW5kb3cuQXNhZENsaXAuZmV0Y2hJbmJveE5hdGl2ZShlKTt2YXIgYXJyPXBhcnNlUmF3KHJhdyxlKTtpZihhcnIubGVuZ3RoKXttZXJnZU1zZ3MoZSxhcnIpO3ZhciB0b3BPPWFyclswXS5vdHA7aWYodG9wTyYmU1QubGFzdENvcGllZCE9PShlKyd8Jyt0b3BPKSl7U1QubGFzdENvcGllZD1lKyd8Jyt0b3BPO2NwKHRvcE8pO31zdigpO319KTtyZW5kZXJTYXZlZE1zZ3MoKTt9IiArCiAgICAgICAgImRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdwZngnKS52YWx1ZT1TVC5wZng7c3luY1BhaXIoZmFsc2UpO3NldEludGVydmFsKHBvbGxCb3RoLDE4MDApOzwvc2NyaXB0PjwvYm9keT48L2h0bWw+IjsKfQo=").decode("utf-8")
+          for _bf in glob.glob(os.path.join(src_root, "**/BuiltInMailActivity.java"), recursive=True):
+              open(_bf, "w", encoding="utf-8").write(_clean_bima)
+          # Auto-heal MainActivity.java if building from v10 bundle
+          for _maf in glob.glob(os.path.join(src_root, "**/MainActivity.java"), recursive=True):
+              _mt = open(_maf, "r", encoding="utf-8").read()
+              _L_CLIP = "clipListener1b = () -> checkClipboardForAuto1bCode(false);"
+              _L_RAD  = "            if (floatAutoOtpFirst) {"
+              _L_ADD  = "            cmSys.addPrimaryClipChangedListener(clipListener1b);"
+              _bad_seq = _L_CLIP + chr(10) + _L_RAD
+              if _bad_seq in _mt and _L_ADD in _mt:
+                  _i1 = _mt.index(_bad_seq) + len(_L_CLIP) + 1
+                  _i2 = _mt.index(chr(10) + _L_ADD, _i1)
+                  _radar_blk = _mt[_i1:_i2]
+                  _mt = _mt[:_i1] + _mt[_i2 + 1:]
+                  _p_anc = "            renderFloatCardViews(seq, getAllowedProvsList(lic));" + chr(10) + "            checkClipboardForAuto1bCode(false);"
+                  if _p_anc in _mt:
+                      _mt = _mt.replace(_p_anc, _p_anc + chr(10) + _radar_blk, 1)
+                  open(_maf, "w", encoding="utf-8").write(_mt)
+                  print("Auto-healed MainActivity.java scope:", _maf)
+          # Auto-heal MainActivity.java argument order if building from v20 bundle
+          for _maf2 in glob.glob(os.path.join(src_root, "**/MainActivity.java"), recursive=True):
+              _mt2 = open(_maf2, "r", encoding="utf-8").read()
+              if ', "ruby", IS_PERSONAL, APP_TITLE)' in _mt2 or ', "baba", IS_PERSONAL, APP_TITLE)' in _mt2:
+                  _mt2 = _mt2.replace(', "ruby", IS_PERSONAL, APP_TITLE)', ', "ruby", APP_TITLE, IS_PERSONAL)')
+                  _mt2 = _mt2.replace(', "baba", IS_PERSONAL, APP_TITLE)', ', "baba", APP_TITLE, IS_PERSONAL)')
+                  open(_maf2, "w", encoding="utf-8").write(_mt2)
+                  print("Auto-healed jumpOrOpenCustomMail arg order:", _maf2)
+          for _maf3 in glob.glob(os.path.join(src_root, "**/MainActivity.java"), recursive=True):
+              _mt3 = open(_maf3, "r", encoding="utf-8").read()
+              if '+ lowestUnused, Toast.LENGTH_SHORT)' in _mt3:
+                  _mt3 = _mt3.replace('final int limShow = maxNextJ;', 'final int limShow = maxNextJ; final int finalLowest = lowestUnused;').replace('+ lowestUnused, Toast.LENGTH_SHORT)', '+ finalLowest, Toast.LENGTH_SHORT)')
+                  open(_maf3, "w", encoding="utf-8").write(_mt3)
+          for _maf4 in glob.glob(os.path.join(src_root, "**/MainActivity.java"), recursive=True):
+              _mt4 = open(_maf4, "r", encoding="utf-8").read()
+              if "} else \n                // Hide redundant status banner" in _mt4:
+                  _mt4 = _mt4.replace("} else \n                // Hide redundant status banner", "} else {\n                // Hide redundant status banner", 1).replace("                    }\n                }\n            }\n            if (floatInlineRubyOtpTv != null) {", "                    }\n                }\n                }\n            }\n            if (floatInlineRubyOtpTv != null) {", 1)
+                  open(_maf4, "w", encoding="utf-8").write(_mt4)
           for html_asset in glob.glob(os.path.join(src_root, "**/src/main/assets/*.html"), recursive=True):
               os.remove(html_asset)
           for adir in sorted(glob.glob(os.path.join(src_root, "android_*"))):
@@ -194,19 +240,55 @@ jobs:
                   continue
               sgf = os.path.join(adir, "settings.gradle")
               sgt = open(sgf, "r", encoding="utf-8").read() if os.path.exists(sgf) else ""
+              if "Built-in Application V1" in sgt:
+                  sgt = sgt.replace("Built-in Application V1", "android_builtin_application")
+                  open(sgf, "w", encoding="utf-8").write(sgt)
               if "pluginManagement" not in sgt or "google()" not in sgt or "include" not in sgt:
                   pname = os.path.basename(adir)
-                  open(sgf, "w", encoding="utf-8").write(
-                      "pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }\n}\n"
-                      "dependencyResolutionManagement {\n    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n    repositories {\n        google()\n        mavenCentral()\n    }\n}\n"
-                      f"rootProject.name = '{pname}'\ninclude ':app'\n"
+                  sgt_clean = (
+                      "pluginManagement {\n"
+                      "    repositories {\n"
+                      "        google()\n"
+                      "        mavenCentral()\n"
+                      "        gradlePluginPortal()\n"
+                      "    }\n"
+                      "}\n"
+                      "dependencyResolutionManagement {\n"
+                      "    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n"
+                      "    repositories {\n"
+                      "        google()\n"
+                      "        mavenCentral()\n"
+                      "    }\n"
+                      "}\n"
+                      f"rootProject.name = '{pname}'\n"
+                      "include ':app'\n"
                   )
+                  open(sgf, "w", encoding="utf-8").write(sgt_clean)
+                  print("Auto-healed settings.gradle for:", pname)
+          for jf in glob.glob(os.path.join(src_root, "**/EnterpriseCloud.java"), recursive=True):
+              txt = open(jf, "r", encoding="utf-8").read()
+              changed_j = False
+              if 'String pairedRuby = getSp(ctx).getString("last_active_for_ruby", "").trim();' in txt:
+                  txt = txt.replace('String pairedRuby = getSp(ctx).getString("last_active_for_ruby", "").trim();\n                if ("baba".equals(prov) && !pairedRuby.isEmpty()) {\n                    logObj.put("paired_cfd_email", pairedRuby);', 'String pairedCfdRef = !pairedRuby.isEmpty() ? pairedRuby : getSp(ctx).getString("last_active_for_ruby", "").trim();\n                if ("baba".equals(prov) && !pairedCfdRef.isEmpty()) {\n                    logObj.put("paired_cfd_email", pairedCfdRef);')
+                  changed_j = True
+              if 'decVaultStr("OS1WBBMdMgAa")' in txt:
+                  txt = txt.replace('decVaultStr("OS1WBBMdMgAa"), decVaultStr("I3kTMRNiZWcABHNG")', 'decVaultStr("OV4AFCdMHxEW"), decVaultStr("I0oFBmdSRENXYANt")')
+                  changed_j = True
+              if '"application/json", null)' in txt:
+                  txt = txt.replace('"application/json", null)', '"application/json", false)')
+                  changed_j = True
+              if '!q.matches("^[0-9]+$")' in txt:
+                  txt = txt.replace('!q.matches("^[0-9]+$")', '!q.matches("^\\d+$")')
+                  changed_j = True
+              if changed_j:
+                  open(jf, "w", encoding="utf-8").write(txt)
 
           if os.path.exists(".github/workflows/build_mail_studio.yml") and extracted:
               wf_dst = os.path.join(work_root, ".github/workflows/build_mail_studio.yml")
               os.makedirs(os.path.dirname(wf_dst), exist_ok=True)
               shutil.copy2(".github/workflows/build_mail_studio.yml", wf_dst)
 
+          # Pack the complete Full Data & Source ZIP (SOURCE_BUNDLE_V1.zip) for the GitHub Release!
           full_data_zip = os.path.join(out_main, "SOURCE_BUNDLE_V1.zip")
           with zipfile.ZipFile(full_data_zip, "w", zipfile.ZIP_DEFLATED) as dz:
               for r_dir, d_names, f_names in os.walk(src_root):
@@ -215,8 +297,11 @@ jobs:
                       if fn.endswith(".zip") and r_dir == src_root:
                           continue
                       fp = os.path.join(r_dir, fn)
-                      dz.write(fp, os.path.relpath(fp, src_root))
+                      rel = os.path.relpath(fp, src_root)
+                      dz.write(fp, rel)
+          print(f"Packed full data SOURCE_BUNDLE_V1.zip ({os.path.getsize(full_data_zip):,} bytes)")
 
+          # Auto-increment versionCode (100 + run_number) so every update installs IN-PLACE without uninstalling old app!
           run_num = max(1, int(os.environ.get("RUN_NO") or "1"))
           dyn_vcode = 300 + run_num
           dyn_vname = f"1.{dyn_vcode}"
@@ -226,6 +311,7 @@ jobs:
               bgt = re.sub(r"versionName\s+'[^']+'", f"versionName '{dyn_vname}'", bgt)
               open(bg_f, "w", encoding="utf-8").write(bgt)
 
+          # Provision live Firebase URL ENCRYPTED via decVaultStr(...) so ZERO plaintext Firebase URL exists in DEX!
           auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
           if auto_url.startswith("https://"):
               _vk = b"AsadWattoV1_Shield_6023_Asad!"
@@ -264,7 +350,7 @@ jobs:
           def build_apk(folder, dest_path):
               pdir = os.path.join(src_root, folder)
               if not os.path.exists(os.path.join(pdir, "app", "build.gradle")):
-                  return
+                  raise RuntimeError(f"Missing Android folder: {folder}")
               print("Building:", os.path.basename(dest_path))
               r = subprocess.run(["gradle", "assembleRelease", "--no-daemon"], cwd=pdir, capture_output=True, text=True)
               if r.returncode != 0:
@@ -276,11 +362,7 @@ jobs:
           for folder, out_name in main_7_targets:
               build_apk(folder, os.path.join(out_main, out_name))
           for folder, out_name in extra_suite_targets:
-              already_built = os.path.join(out_main, out_name)
-              if os.path.exists(already_built):
-                  shutil.copy2(already_built, os.path.join(extra_stage, out_name))
-              else:
-                  build_apk(folder, os.path.join(extra_stage, out_name))
+              build_apk(folder, os.path.join(extra_stage, out_name))
 
           suite_zip = os.path.join(out_main, "All_In_One_Suite_APKs_V1.zip")
           pers_zip = os.path.join(out_main, "Personal_All_APKs_V1.zip")
@@ -289,6 +371,7 @@ jobs:
                   sz.write(f, os.path.basename(f))
           shutil.copy2(suite_zip, pers_zip)
 
+          # Prepare exact Versioned Bundle ZIP (e.g. SOURCE_BUNDLE_V1-v39.zip) + Workflow YAML Backup for Release Assets!
           versioned_data_zip = os.path.join(out_main, chosen_bundle_name)
           if os.path.abspath(versioned_data_zip) != os.path.abspath(full_data_zip):
               shutil.copy2(full_data_zip, versioned_data_zip)
@@ -299,6 +382,8 @@ jobs:
           if os.path.exists(".github/workflows/build_mail_studio.yml"):
               shutil.copy2(".github/workflows/build_mail_studio.yml", yml_release_copy)
 
+          # Carry forward any custom/older assets from the previous latest release ONLY IF not being freshly built,
+          # while uploading all fresh APKs, Versioned Bundle ZIP, and Workflow .yml to this Release!
           tag = os.environ["RELEASE_TAG"]
           repo = os.environ["REPO"]
           to_upload = sorted(glob.glob(os.path.join(out_main, "*.apk"))) + [pers_zip, suite_zip, versioned_data_zip, full_data_zip]
@@ -307,17 +392,20 @@ jobs:
           seen_up = set()
           for fpath in to_upload:
               bn = os.path.basename(fpath)
-              if bn in seen_up or not os.path.exists(fpath):
+              if bn in seen_up:
                   continue
               seen_up.add(bn)
               for attempt in range(1, 4):
+                  print(f"Uploading {bn} to Release {tag} (attempt {attempt})...")
                   up = subprocess.run(["gh", "release", "upload", tag, fpath, "--clobber", "--repo", repo], capture_output=True, text=True)
                   if up.returncode == 0:
                       break
+                  print("Upload retry note:", up.stderr)
                   time.sleep(3 * attempt)
               else:
-                  raise RuntimeError(f"Failed to upload {fpath}")
+                  raise RuntimeError(f"Failed to upload {fpath} to release {tag}")
 
+          # ONLY CLEAN CLUTTER IN REPO ROOT (keep exact versioned bundle e.g. SOURCE_BUNDLE_V1-v39.zip + .github in root; NEVER touch Release assets!)
           try:
               shutil.rmtree(work_root, ignore_errors=True)
               shutil.rmtree(extra_stage, ignore_errors=True)
@@ -341,6 +429,7 @@ jobs:
               print("Repo clean note:", clean_err)
 
           subprocess.run(["gh", "release", "edit", tag, "--draft=false", "--latest", "--repo", repo], check=False)
+          print("Android Release Assets Published Live:", tag)
           EOF
 
   build-windows-exes-zip:
@@ -362,13 +451,13 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Build All Windows PC EXEs Into Windows_All_EXEs_V1.zip & Upload Direct to Release
+      - name: Build All 16 Windows PC EXEs Into Windows_All_EXEs_V1.zip & Upload Direct to Release
         shell: python
         run: |
           import os, re, sys, time, glob, shutil, zipfile, subprocess
           from concurrent.futures import ThreadPoolExecutor, as_completed
 
-          subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "urllib3", "pywebview", "pyinstaller"], check=True)
+          subprocess.run([sys.executable, "-m", "pip", "install", "flask", "requests", "pywebview", "pyinstaller"], check=True)
 
           work_root = os.path.abspath("_w_build")
           stage_exes = os.path.abspath("_stage_exes")
@@ -396,11 +485,24 @@ jobs:
               if valid:
                   with zipfile.ZipFile(valid[0]) as zf:
                       zf.extractall(work_root)
+                  print("Extracted bundle for Windows EXEs:", valid[0])
                   return True
               return False
 
           extracted = extract_best_bundle()
           src_root = work_root if extracted else os.path.abspath(".")
+
+          # Auto-heal pc_client_emerald_mail if building from an older bundle
+          em_pc = os.path.join(src_root, "pc_client_emerald_mail")
+          rb_pc = os.path.join(src_root, "pc_client_ruby_mail")
+          if not os.path.exists(em_pc) and os.path.exists(rb_pc):
+              shutil.copytree(rb_pc, em_pc)
+          if os.path.exists(em_pc):
+              em_py = os.path.join(em_pc, "mail_app.py")
+              if not os.path.exists(em_py) or os.path.getsize(em_py) == 0:
+                  raw_rb = open(os.path.join(rb_pc, "mail_app.py"), "r", encoding="utf-8").read()
+                  raw_em = raw_rb.replace('APP_LABEL = "Ruby Mail"', 'APP_LABEL = "Emerald Mail"').replace('APP_MODE_FIXED = "ruby"', 'APP_MODE_FIXED = "emerald"').replace("client_ruby_final_v1", "client_emerald_final_v1")
+                  open(em_py, "w", encoding="utf-8").write(raw_em)
 
           auto_url = (os.environ.get("AUTO_CLOUD_URL") or "").strip()
           if auto_url.startswith("https://"):
@@ -411,23 +513,23 @@ jobs:
 
           targets = [
               ("pc_client_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio", True),
-              ("pc_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio", False),
-              ("pc_ruby_simple_clean", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Simple_Clean", False),
+              ("pc_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio", True),
+              ("pc_ruby_simple_clean", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Simple_Clean", True),
               ("pc_ruby_mail_classic", "ruby_mail_app.py", ["index.html"], "Ruby_Mail_All_In_One", True),
               ("pc_client_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail", True),
               ("pc_client_ruby_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail", True),
               ("pc_client_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail", True),
               ("pc_ultra_admin_panel", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Asad_Admin", True),
               ("pc_dpadmin_pro", "dpadmin_pro_app.py", ["dpadmin_pro_ui.html"], "Admin_Pro", True),
-              ("pc_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio", False),
+              ("pc_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio", True),
               ("pc_asad_mail_api_vault", "ultra_admin_app.py", ["ultra_admin_ui.html"], "API_Vault", True),
               ("pc_builtin_application", "ultra_admin_app.py", ["ultra_admin_ui.html"], "Built_In_Application", True),
               ("pc_personal_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Mail_Studio_Personal", True),
-              ("pc_personal_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio_Personal", False),
+              ("pc_personal_simple_mail_studio", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Simple_Mail_Studio_Personal", True),
               ("pc_personal_baba_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Baba_Mail_Personal", True),
               ("pc_personal_ruby_original", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Ruby_Mail_Personal", True),
               ("pc_personal_emerald_mail", "mail_app.py", ["client_ui.html", "ultra_admin_ui.html"], "Emerald_Mail_Personal", True),
-              ("pc_personal_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio_Personal", False),
+              ("pc_personal_100_plus_studio", "ultra_admin_app.py", ["ultra_admin_ui.html"], "100_Plus_Features_Studio_Personal", True),
           ]
 
           def build_single_exe(item):
@@ -435,7 +537,7 @@ jobs:
               fdir = os.path.join(src_root, folder)
               if not os.path.exists(os.path.join(fdir, entry_py)):
                   if is_req:
-                      raise RuntimeError(f"Missing PC folder: {folder}/{entry_py}")
+                      raise RuntimeError(f"Missing PC folder or entry: {folder}/{entry_py}")
                   return None
               cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", exe_name]
               for h in html_list:
@@ -448,34 +550,49 @@ jobs:
               if res.returncode != 0:
                   print(res.stdout[-2500:], res.stderr[-2500:])
                   raise RuntimeError(f"PyInstaller failed for {exe_name}")
-              shutil.copy2(os.path.join(fdir, "dist", f"{exe_name}.exe"), os.path.join(stage_exes, f"{exe_name}.exe"))
+              built_exe = os.path.join(fdir, "dist", f"{exe_name}.exe")
+              dst_exe = os.path.join(stage_exes, f"{exe_name}.exe")
+              shutil.copy2(built_exe, dst_exe)
+              print(f"Built {exe_name}.exe ({os.path.getsize(dst_exe):,} bytes)")
+              return dst_exe
 
           with ThreadPoolExecutor(max_workers=2) as pool:
-              for fut in as_completed([pool.submit(build_single_exe, t) for t in targets]):
+              futures = [pool.submit(build_single_exe, t) for t in targets]
+              for fut in as_completed(futures):
                   fut.result()
 
           win_zip = os.path.join(out_win, "Windows_All_EXEs_V1.zip")
           with zipfile.ZipFile(win_zip, "w", zipfile.ZIP_DEFLATED) as wz:
               for ef in sorted(glob.glob(os.path.join(stage_exes, "*.exe"))):
                   wz.write(ef, os.path.basename(ef))
-              for wfolder, wdest in [("Web_App_Studio_V1", "Web_App_Studio"), ("Web_100_Plus_Studio", "Web_100_Plus_Studio"), ("pc_ruby_mail_classic", "Ruby_Mail_All_In_One_Web")]:
-                  wdir = os.path.join(src_root, wfolder)
-                  if os.path.isdir(wdir):
-                      for wr, dnames, wfiles in os.walk(wdir):
-                          dnames[:] = [d for d in dnames if d not in ("build", "dist", "__pycache__")]
-                          for wf in sorted(wfiles):
-                              if wf.endswith(".spec"):
-                                  continue
-                              wfp = os.path.join(wr, wf)
-                              wz.write(wfp, os.path.join(wdest, os.path.relpath(wfp, wdir)))
+              # Also bundle Web_App_Studio_V1 inside Windows_All_EXEs_V1.zip for instant browser/desktop launch
+              web_dir = os.path.join(src_root, "Web_App_Studio_V1")
+              if os.path.isdir(web_dir):
+                  for wr, _, wfiles in os.walk(web_dir):
+                      for wf in sorted(wfiles):
+                          wfp = os.path.join(wr, wf)
+                          wz.write(wfp, os.path.join("Web_App_Studio", os.path.relpath(wfp, web_dir)))
+              w100_dir = os.path.join(src_root, "Web_100_Plus_Studio")
+              if os.path.isdir(w100_dir):
+                  for wr2, _, wf2s in os.walk(w100_dir):
+                      for wf2 in sorted(wf2s):
+                          p2 = os.path.join(wr2, wf2)
+                          wz.write(p2, os.path.join("Web_100_Plus_Studio", os.path.relpath(p2, w100_dir)))
+
+          print(f"Packed Windows_All_EXEs_V1.zip ({os.path.getsize(win_zip):,} bytes)")
 
           tag = os.environ["RELEASE_TAG"]
           repo = os.environ["REPO"]
           for attempt in range(1, 4):
+              print(f"Uploading Windows_All_EXEs_V1.zip to Release {tag} (attempt {attempt})...")
               up = subprocess.run(["gh", "release", "upload", tag, win_zip, "--clobber", "--repo", repo], capture_output=True, text=True)
               if up.returncode == 0:
+                  print("Uploaded Windows_All_EXEs_V1.zip successfully!")
                   break
+              print("Upload retry note:", up.stderr)
               time.sleep(3 * attempt)
           else:
               raise RuntimeError("Failed to upload Windows_All_EXEs_V1.zip")
+
           subprocess.run(["gh", "release", "edit", tag, "--draft=false", "--latest", "--repo", repo], check=False)
+          print("Windows EXEs uploaded to live Release:", tag)
